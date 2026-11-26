@@ -10,30 +10,45 @@ import { notFoundHandler } from "./middlewares/notFoundHandler.js";
 import loggerRouter from "./routes/logger.router.js";
 import { requestLogger } from "./middlewares/requestLogger.js";
 import swaggerUi from "swagger-ui-express";
-import { swaggerSpecs } from "./docs/swagger.config.js";
+import { getSwaggerSpecs } from "./docs/swagger.config.js";
+import { config } from "./config/index.js";
+import { NODE_ENVIRONMENTS } from "./constants/index.js";
 
-const app = express();
+export const createApp = ({ nodeEnv, clientUrl }) => {
+  const isProduction = nodeEnv === NODE_ENVIRONMENTS.PRODUCTION;
+  const app = express();
 
-app.use(cors());
-app.use(requestLogger);
-app.use(express.json());
+  app.use(cors({ origin: clientUrl || "*" }));
+  app.use(requestLogger);
+  app.use(express.json());
 
-app.get("/health", (req, res) => {
-  res.json({
-    status: "success",
-    message: "API funcionando"
+  app.get("/health", (req, res) => {
+    res.json({
+      status: "success",
+      message: "API funcionando",
+      environment: nodeEnv,
+      uptime: Math.floor(process.uptime()),
+      timestamp: new Date().toISOString()
+    });
   });
-});
 
-app.use("/api/users", usersRouter);
-app.use("/api/stores", storesRouter);
-app.use("/api/orders", ordersRouter);
-app.use("/api/deliveries", deliveryRouter);
-app.use("/api/mocks", mocksRouter);
-app.use("/", loggerRouter);
-app.use("/api/docs", swaggerUi.serve, swaggerUi.setup(swaggerSpecs));
+  app.use("/api/users", usersRouter);
+  app.use("/api/stores", storesRouter);
+  app.use("/api/orders", ordersRouter);
+  app.use("/api/deliveries", deliveryRouter);
 
-app.use(notFoundHandler);
-app.use(errorHandler);
+  if (!isProduction) {
+    app.use("/api/mocks", mocksRouter);
+    app.use("/", loggerRouter);
+  }
 
-export default app;
+  const swaggerSpecs = getSwaggerSpecs(nodeEnv);
+  app.use("/api/docs", swaggerUi.serveFiles(swaggerSpecs), swaggerUi.setup(swaggerSpecs));
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+};
+
+export default createApp(config);

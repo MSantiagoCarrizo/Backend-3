@@ -1,16 +1,7 @@
 import winston from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import { config } from './index.js';
-
-
-const levels = {
-    fatal: 0,
-    error: 1,
-    warning: 2,
-    info: 3,
-    http: 4,
-    debug: 5,
-};
+import { LOG_LEVELS, NODE_ENVIRONMENTS } from '../constants/index.js';
 
 const colors = {
     fatal: 'red bold',
@@ -23,8 +14,7 @@ const colors = {
 
 winston.addColors(colors);
 
-const level = config.nodeEnv === 'production' ? 'info' : 'debug';
-const isTest = config.nodeEnv === 'test';
+const isTest = config.nodeEnv === NODE_ENVIRONMENTS.TEST;
 
 const timestamp = winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' });
 
@@ -54,8 +44,8 @@ if (!isTest) {
 }
 
 const logger = winston.createLogger({
-    levels,
-    level,
+    levels: LOG_LEVELS,
+    level: config.logLevel,
     silent: isTest,
     format: winston.format.combine(timestamp, line),
     transports,

@@ -54,6 +54,21 @@ export const ALLOWED_FILE_TYPES = Object.freeze({
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
+export const NODE_ENVIRONMENTS = Object.freeze({
+  DEVELOPMENT: 'development',
+  TEST: 'test',
+  PRODUCTION: 'production',
+});
+
+export const LOG_LEVELS = Object.freeze({
+  fatal: 0,
+  error: 1,
+  warning: 2,
+  info: 3,
+  http: 4,
+  debug: 5,
+});
+
 export const PAGINATION = Object.freeze({
   DEFAULT_PAGE: 1,
   DEFAULT_LIMIT: 10,
