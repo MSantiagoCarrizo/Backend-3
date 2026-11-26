@@ -2,9 +2,14 @@ paths:
   /api/orders:
     get:
       summary: Obtener pedidos
-      description: Devuelve todos los pedidos, con el cliente (sin password) y el comercio completos.
+      description: >
+        Devuelve los pedidos de a una página, ordenados por fecha de creación, con el cliente
+        (sin password) y el comercio completos. Por defecto devuelve la página 1 con 10 pedidos.
       tags:
         - Orders
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
       responses:
         "200":
           description: Lista de pedidos obtenida correctamente
@@ -13,12 +18,15 @@ paths:
               schema:
                 allOf:
                   - $ref: '#/components/schemas/SuccessResponse'
+                  - $ref: '#/components/schemas/PaginationResponse'
                   - type: object
                     properties:
                       payload:
                         type: array
                         items:
                           $ref: '#/components/schemas/Order'
+        "400":
+          $ref: '#/components/responses/InvalidPagination'
         "500":
           $ref: '#/components/responses/InternalServerError'
 

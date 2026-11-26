@@ -1,10 +1,14 @@
 import { storeRepository } from '../repositories/store.repository.js';
 import { createError } from '../utils/apiResponse.js';
+import { parsePagination, buildPage } from '../utils/pagination.js';
 import { ERROR_CODES } from '../utils/errorDictionary.js';
 
 export const storeService = {
-  getStores: async () => {
-    return storeRepository.findAll();
+  getStores: async (query) => {
+    const pagination = parsePagination(query);
+    const result = await storeRepository.findPaginated(pagination);
+
+    return buildPage(result, pagination);
   },
 
   getStoreById: async (id) => {

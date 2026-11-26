@@ -2,9 +2,14 @@ paths:
   /api/users:
     get:
       summary: Obtener usuarios
-      description: Devuelve todos los usuarios. La contraseña nunca se devuelve.
+      description: >
+        Devuelve los usuarios de a una página, ordenados por fecha de alta. Por defecto devuelve
+        la página 1 con 10 usuarios. La contraseña nunca se devuelve.
       tags:
         - Users
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
       responses:
         "200":
           description: Lista de usuarios obtenida correctamente
@@ -13,12 +18,15 @@ paths:
               schema:
                 allOf:
                   - $ref: '#/components/schemas/SuccessResponse'
+                  - $ref: '#/components/schemas/PaginationResponse'
                   - type: object
                     properties:
                       payload:
                         type: array
                         items:
                           $ref: '#/components/schemas/User'
+        "400":
+          $ref: '#/components/responses/InvalidPagination'
         "500":
           $ref: '#/components/responses/InternalServerError'
 

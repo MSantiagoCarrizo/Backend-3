@@ -24,17 +24,18 @@ describe('Users', () => {
             expect(res.body.payload).to.be.an('array').with.lengthOf(2);
             res.body.payload.forEach((user) => expectUser(user));
             expect(res.body.payload.map((user) => user.email)).to.have.members(['ana@test.com', 'luis@test.com']);
+            expect(res.body).to.include({ page: 1, limit: 10, total: 2, totalPages: 1 });
         });
 
         it('responde 200 con una lista vacía si no hay usuarios', async () => {
             const res = await api.get('/api/users');
 
             expect(res.status).to.equal(200);
-            expect(res.body).to.deep.equal({ status: 'success', payload: [] });
+            expect(res.body).to.deep.equal({ status: 'success', payload: [], page: 1, limit: 10, total: 0, totalPages: 0 });
         });
 
         it('responde INTERNAL_SERVER_ERROR si falla el repository', async () => {
-            failWith('findAll');
+            failWith('findPaginated');
 
             assertError(await api.get('/api/users'), 500, 'INTERNAL_SERVER_ERROR');
         });

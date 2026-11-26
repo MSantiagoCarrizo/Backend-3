@@ -3,13 +3,17 @@ import { userRepository } from '../repositories/user.repository.js';
 import { storeRepository } from '../repositories/store.repository.js';
 import { ORDER_STATUS, DELIVERY_PRIORITY, DOCUMENT_TYPES } from '../constants/index.js';
 import { createError } from '../utils/apiResponse.js';
+import { parsePagination, buildPage } from '../utils/pagination.js';
 import { ERROR_CODES } from '../utils/errorDictionary.js';
 import { buildFileData, removeFile } from '../utils/files.js';
 import logger from '../config/logger.js';
 
 export const orderService = {
-  getOrders: async () => {
-    return orderRepository.findAll();
+  getOrders: async (query) => {
+    const pagination = parsePagination(query);
+    const result = await orderRepository.findPaginated(pagination);
+
+    return buildPage(result, pagination);
   },
 
   getOrderById: async (id) => {

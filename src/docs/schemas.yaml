@@ -1,4 +1,26 @@
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Número de página. Empieza en 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+        example: 1
+
+    Limit:
+      name: limit
+      in: query
+      description: Cantidad de elementos por página. Máximo 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+        example: 10
+
   schemas:
     SuccessResponse:
       type: object
@@ -7,6 +29,27 @@ components:
         status:
           type: string
           example: success
+
+    PaginationResponse:
+      type: object
+      description: Datos de paginación que acompañan a payload en los listados.
+      properties:
+        page:
+          type: integer
+          description: Página devuelta
+          example: 1
+        limit:
+          type: integer
+          description: Cantidad máxima de elementos por página
+          example: 10
+        total:
+          type: integer
+          description: Cantidad total de elementos
+          example: 25
+        totalPages:
+          type: integer
+          description: Cantidad total de páginas. Es 0 si no hay elementos.
+          example: 3
 
     ErrorResponse:
       type: object
@@ -49,6 +92,7 @@ components:
             - INVALID_FILE_FIELD
             - INVALID_DOCUMENT_TYPE
             - UPLOAD_ERROR
+            - INVALID_PAGINATION
           example: USER_NOT_FOUND
 
     Document:
@@ -284,6 +328,17 @@ components:
             status: error
             message: ID inválido
             code: INVALID_ID
+
+    InvalidPagination:
+      description: page o limit no son enteros positivos, o limit supera el máximo de 100
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: error
+            message: "Paginación inválida: page y limit deben ser enteros positivos y limit no puede superar 100"
+            code: INVALID_PAGINATION
 
     InternalServerError:
       description: Error inesperado del servidor

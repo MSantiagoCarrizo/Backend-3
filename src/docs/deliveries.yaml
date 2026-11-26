@@ -2,9 +2,14 @@ paths:
   /api/deliveries:
     get:
       summary: Obtener entregas
-      description: Devuelve todas las entregas, con el pedido completo y el repartidor (sin password).
+      description: >
+        Devuelve las entregas de a una página, ordenadas por fecha de creación, con el pedido
+        completo y el repartidor (sin password). Por defecto devuelve la página 1 con 10 entregas.
       tags:
         - Deliveries
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
       responses:
         "200":
           description: Lista de entregas obtenida correctamente
@@ -13,12 +18,15 @@ paths:
               schema:
                 allOf:
                   - $ref: '#/components/schemas/SuccessResponse'
+                  - $ref: '#/components/schemas/PaginationResponse'
                   - type: object
                     properties:
                       payload:
                         type: array
                         items:
                           $ref: '#/components/schemas/Delivery'
+        "400":
+          $ref: '#/components/responses/InvalidPagination'
         "500":
           $ref: '#/components/responses/InternalServerError'
 

@@ -1,8 +1,13 @@
 import DeliveryModel from '../models/delivery.model.js';
 
 export const deliveryRepository = {
-  findAll: async () => {
-    return DeliveryModel.find().populate('order').populate('driver', '-password');
+  findPaginated: async ({ skip, limit }) => {
+    const [items, total] = await Promise.all([
+      DeliveryModel.find().populate('order').populate('driver', '-password').sort({ _id: 1 }).skip(skip).limit(limit),
+      DeliveryModel.countDocuments(),
+    ]);
+
+    return { items, total };
   },
 
   findById: async (id) => {

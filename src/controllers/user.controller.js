@@ -2,9 +2,9 @@ import { userService } from '../services/user.service.js';
 
 export const getUsers = async (req, res, next) => {
   try {
-    const users = await userService.getUsers();
+    const result = await userService.getUsers(req.query);
 
-    res.json({ status: 'success', payload: users });
+    res.json({ status: 'success', ...result });
   } catch (error) {
     next(error);
   }

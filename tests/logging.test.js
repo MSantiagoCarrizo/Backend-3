@@ -27,7 +27,7 @@ describe('El errorHandler registra los errores', () => {
 
   it('un error inesperado se registra como error, con el detalle original', async () => {
     const spy = spyLogger();
-    mock.method(userRepository, 'findAll', async () => {
+    mock.method(userRepository, 'findPaginated', async () => {
       throw new Error('detalle interno');
     });
 

@@ -5,6 +5,15 @@ export const storeRepository = {
     return StoreModel.find();
   },
 
+  findPaginated: async ({ skip, limit }) => {
+    const [items, total] = await Promise.all([
+      StoreModel.find().sort({ _id: 1 }).skip(skip).limit(limit),
+      StoreModel.countDocuments(),
+    ]);
+
+    return { items, total };
+  },
+
   findById: async (id) => {
     return StoreModel.findById(id);
   },

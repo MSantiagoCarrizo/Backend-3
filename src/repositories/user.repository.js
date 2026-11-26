@@ -1,8 +1,13 @@
 import UserModel from '../models/user.model.js';
 
 export const userRepository = {
-  findAll: async () => {
-    return UserModel.find().select('-password');
+  findPaginated: async ({ skip, limit }) => {
+    const [items, total] = await Promise.all([
+      UserModel.find().select('-password').sort({ _id: 1 }).skip(skip).limit(limit),
+      UserModel.countDocuments(),
+    ]);
+
+    return { items, total };
   },
 
   findById: async (id) => {

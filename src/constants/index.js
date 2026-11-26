@@ -53,3 +53,9 @@ export const ALLOWED_FILE_TYPES = Object.freeze({
 });
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024;
+
+export const PAGINATION = Object.freeze({
+  DEFAULT_PAGE: 1,
+  DEFAULT_LIMIT: 10,
+  MAX_LIMIT: 100,
+});

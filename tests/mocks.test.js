@@ -57,7 +57,8 @@ describe('Mocks', () => {
 
             const res = await api.get('/api/users');
 
-            expect(res.body).to.deep.equal({ status: 'success', payload: [] });
+            expect(res.body.payload).to.deep.equal([]);
+            expect(res.body.total).to.equal(0);
         });
 
         for (const [qty, code] of INVALID_QUANTITIES) {
@@ -105,7 +106,8 @@ describe('Mocks', () => {
 
             const res = await api.get('/api/orders');
 
-            expect(res.body).to.deep.equal({ status: 'success', payload: [] });
+            expect(res.body.payload).to.deep.equal([]);
+            expect(res.body.total).to.equal(0);
         });
 
         for (const [qty, code] of INVALID_QUANTITIES) {

@@ -1,4 +1,4 @@
-import { MOCK_MAX_QUANTITY, MAX_FILE_SIZE } from '../constants/index.js';
+import { MOCK_MAX_QUANTITY, MAX_FILE_SIZE, PAGINATION } from '../constants/index.js';
 
 export const ERROR_CODES = Object.freeze({
   INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
@@ -29,6 +29,7 @@ export const ERROR_CODES = Object.freeze({
   INVALID_FILE_FIELD: 'INVALID_FILE_FIELD',
   INVALID_DOCUMENT_TYPE: 'INVALID_DOCUMENT_TYPE',
   UPLOAD_ERROR: 'UPLOAD_ERROR',
+  INVALID_PAGINATION: 'INVALID_PAGINATION',
 });
 
 export const ERROR_DICTIONARY = Object.freeze({
@@ -60,4 +61,5 @@ export const ERROR_DICTIONARY = Object.freeze({
   [ERROR_CODES.INVALID_FILE_FIELD]: { statusCode: 400, message: 'Campo de archivo inválido' },
   [ERROR_CODES.INVALID_DOCUMENT_TYPE]: { statusCode: 400, message: 'Tipo de documento inválido' },
   [ERROR_CODES.UPLOAD_ERROR]: { statusCode: 500, message: 'Error al guardar el archivo' },
+  [ERROR_CODES.INVALID_PAGINATION]: { statusCode: 400, message: `Paginación inválida: page y limit deben ser enteros positivos y limit no puede superar ${PAGINATION.MAX_LIMIT}` },
 });

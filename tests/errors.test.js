@@ -36,7 +36,7 @@ describe('Error 11000 de Mongo (valor repetido en un campo único)', () => {
 
 describe('Error inesperado', () => {
     it('responde INTERNAL_SERVER_ERROR con el formato unificado y sin mostrar el detalle', async () => {
-        mock.method(userRepository, 'findAll', async () => {
+        mock.method(userRepository, 'findPaginated', async () => {
             throw new Error('detalle interno que no debe llegar al cliente');
         });
 

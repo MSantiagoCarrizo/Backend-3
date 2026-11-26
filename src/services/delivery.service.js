@@ -3,12 +3,16 @@ import { orderRepository } from '../repositories/order.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
 import { DELIVERY_STATUS, DELIVERY_PRIORITY, USER_ROLES } from '../constants/index.js';
 import { createError } from '../utils/apiResponse.js';
+import { parsePagination, buildPage } from '../utils/pagination.js';
 import { ERROR_CODES } from '../utils/errorDictionary.js';
 import logger from '../config/logger.js';
 
 export const deliveryService = {
-  getDeliveries: async () => {
-    return deliveryRepository.findAll();
+  getDeliveries: async (query) => {
+    const pagination = parsePagination(query);
+    const result = await deliveryRepository.findPaginated(pagination);
+
+    return buildPage(result, pagination);
   },
 
   getDeliveryById: async (id) => {

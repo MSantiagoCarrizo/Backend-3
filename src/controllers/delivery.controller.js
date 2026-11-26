@@ -2,8 +2,8 @@ import { deliveryService } from '../services/delivery.service.js';
 
 export const getDeliveries = async (req, res, next) => {
   try {
-    const deliveries = await deliveryService.getDeliveries();
-    res.json({ status: 'success', payload: deliveries });
+    const result = await deliveryService.getDeliveries(req.query);
+    res.json({ status: 'success', ...result });
   } catch (error) {
     next(error);
   }

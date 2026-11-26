@@ -1,13 +1,17 @@
 import { userRepository } from '../repositories/user.repository.js';
 import { DOCUMENT_TYPES, USER_DOCUMENT_TYPES, USER_ROLES } from '../constants/index.js';
 import { createError } from '../utils/apiResponse.js';
+import { parsePagination, buildPage } from '../utils/pagination.js';
 import { ERROR_CODES } from '../utils/errorDictionary.js';
 import { buildFileData, removeFile } from '../utils/files.js';
 import logger from '../config/logger.js';
 
 export const userService = {
-  getUsers: async () => {
-    return userRepository.findAll();
+  getUsers: async (query) => {
+    const pagination = parsePagination(query);
+    const result = await userRepository.findPaginated(pagination);
+
+    return buildPage(result, pagination);
   },
 
   getUserById: async (id) => {

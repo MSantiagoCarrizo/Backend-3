@@ -1,8 +1,13 @@
 import OrderModel from '../models/order.model.js';
 
 export const orderRepository = {
-  findAll: async () => {
-    return OrderModel.find().populate('customer', '-password').populate('store');
+  findPaginated: async ({ skip, limit }) => {
+    const [items, total] = await Promise.all([
+      OrderModel.find().populate('customer', '-password').populate('store').sort({ _id: 1 }).skip(skip).limit(limit),
+      OrderModel.countDocuments(),
+    ]);
+
+    return { items, total };
   },
 
   findById: async (id) => {

@@ -2,9 +2,9 @@ import { orderService } from '../services/order.service.js';
 
 export const getOrders = async (req, res, next) => {
   try {
-    const orders = await orderService.getOrders();
+    const result = await orderService.getOrders(req.query);
 
-    res.json({ status: 'success', payload: orders });
+    res.json({ status: 'success', ...result });
   } catch (error) {
     next(error);
   }

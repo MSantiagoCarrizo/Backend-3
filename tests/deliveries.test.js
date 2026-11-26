@@ -42,17 +42,18 @@ describe('Deliveries', () => {
             expect(res.body.payload).to.be.an('array').with.lengthOf(1);
             expectPopulatedDelivery(res.body.payload[0], order, driver);
             expect(res.body.payload[0]).to.include({ _id: delivery._id, status: 'assigned' });
+            expect(res.body).to.include({ page: 1, limit: 10, total: 1, totalPages: 1 });
         });
 
         it('responde 200 con una lista vacía si no hay entregas', async () => {
             const res = await api.get('/api/deliveries');
 
             expect(res.status).to.equal(200);
-            expect(res.body).to.deep.equal({ status: 'success', payload: [] });
+            expect(res.body).to.deep.equal({ status: 'success', payload: [], page: 1, limit: 10, total: 0, totalPages: 0 });
         });
 
         it('responde INTERNAL_SERVER_ERROR si falla el repository', async () => {
-            failWith('findAll');
+            failWith('findPaginated');
 
             assertError(await api.get('/api/deliveries'), 500, 'INTERNAL_SERVER_ERROR');
         });
