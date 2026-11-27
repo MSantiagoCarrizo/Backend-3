@@ -1,0 +1,15 @@
+node_modules
+npm-debug.log
+.git
+.gitignore
+.env*
+logs
+*.log
+uploads
+coverage
+tests
+.mocharc.json
+*.tmp
+README.md
+Dockerfile
+.dockerignore
