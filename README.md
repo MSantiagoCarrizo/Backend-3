@@ -81,7 +81,7 @@ Las variables se validan una sola vez, al iniciar la aplicación, en `src/config
 Falta configurar la variable de entorno: MONGODB_URI
 NODE_ENV inválido: "prod". Valores permitidos: development, test, production
 PORT inválido: "abc". Tiene que ser un número entre 1 y 65535
-LOG_LEVEL inválido: "warn". Valores permitidos: fatal, error, warning, info, http, debug
+LOG_LEVEL inválido: "verbose". Valores permitidos: fatal, error, warning, info, http, debug
 CLIENT_URL inválida: "localhost:5173". Tiene que ser una URL http o https, por ejemplo http://localhost:5173
 ```
 
