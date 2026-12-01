@@ -2,7 +2,7 @@
 
 API REST para la gestión de logística y envíos. Permite administrar usuarios, comercios, pedidos y entregas, y está construida con Node.js, Express y MongoDB (Mongoose).
 
-El proyecto está organizado en una arquitectura por capas (Controller → Service → Repository), valida su configuración de entorno al arrancar y maneja todos los errores en una capa común, con respuestas uniformes, y registra lo que ocurre con un logger centralizado (Winston). Los endpoints principales están documentados con Swagger (OpenAPI), con documentación interactiva en `/api/docs`. Cuenta con una suite de tests funcionales (Mocha, Chai y Supertest) que se ejecuta con `npm test`, como se explica en [Testing](#testing). También permite cargar archivos (documentos de usuario y comprobantes de pedido) con Multer, guardándolos en disco y dejando solo su metadata en la base, como se explica en [Carga de archivos](#carga-de-archivos).
+El proyecto está organizado en una arquitectura por capas (Controller → Service → Repository), valida su configuración de entorno al arrancar y maneja todos los errores en una capa común, con respuestas uniformes, y registra lo que ocurre con un logger centralizado (Winston). Los endpoints principales están documentados con Swagger (OpenAPI), con documentación interactiva en `/api/docs`. Cuenta con una suite de tests funcionales (Mocha, Chai y Supertest) que se ejecuta con `npm test`. También permite cargar archivos (documentos de usuario y comprobantes de pedido) con Multer, guardándolos en disco y dejando solo su metadata en la base. Los listados están paginados y la API está preparada para producción: tiene un health check, apaga las herramientas de desarrollo en ese entorno y se puede ejecutar en un contenedor Docker, como se explica en [Producción y Docker](#producción-y-docker).
 
 ## Tecnologías
 
@@ -16,6 +16,7 @@ El proyecto está organizado en una arquitectura por capas (Controller → Servi
 * Multer, para recibir archivos (`multipart/form-data`) y guardarlos en disco
 * nodemon, en desarrollo
 * Mocha, Chai y supertest, para los tests funcionales (ver [Testing](#testing))
+* Docker, para ejecutar la API en un contenedor
 
 ## Instalación y ejecución
 
@@ -48,6 +49,8 @@ MONGODB_URI=mongodb+srv://<usuario>:<password>@<cluster>.mongodb.net/<nombre-de-
 NODE_ENV=development
 ```
 
+La plantilla también trae `LOG_LEVEL` y `CLIENT_URL`, que son opcionales (ver [Variables de entorno](#variables-de-entorno)).
+
 5. Iniciar el servidor:
 
 ```bash
@@ -60,21 +63,31 @@ Con `npm start` se inicia sin nodemon.
 
 7. Abrir la documentación interactiva (Swagger) en `http://localhost:8080/api/docs`. Más detalles en [Documentación con Swagger](#documentación-con-swagger).
 
+Para ejecutar la API en producción o dentro de un contenedor Docker, ver [Producción y Docker](#producción-y-docker).
+
 ## Variables de entorno
 
-| Variable | Descripción |
-| --- | --- |
-| `PORT` | Puerto en el que corre el servidor |
-| `MONGODB_URI` | URI de conexión a MongoDB, incluyendo el nombre de la base de datos |
-| `NODE_ENV` | Entorno de ejecución: `development` o `production` (los tests usan `test`). También define cuánto detalle se registra en los logs (ver [Logging](#logging)) |
+| Variable | Obligatoria | Descripción |
+| --- | --- | --- |
+| `PORT` | Sí | Puerto en el que corre el servidor. Un entero entre 1 y 65535 |
+| `MONGODB_URI` | Sí | URI de conexión a MongoDB, incluyendo el nombre de la base de datos |
+| `NODE_ENV` | Sí | Entorno de ejecución: `development`, `test` o `production`. Define qué endpoints internos están disponibles (ver [Producción y Docker](#producción-y-docker)) y, si no se define `LOG_LEVEL`, cuánto detalle se registra |
+| `LOG_LEVEL` | No | Nivel mínimo que se muestra en la consola: `fatal`, `error`, `warning`, `info`, `http` o `debug` (ver [Logging](#logging)). Si no se define, es `debug`, y `info` en producción |
+| `CLIENT_URL` | No | Origen del frontend al que se le permiten las peticiones desde otro origen (CORS), por ejemplo `http://localhost:5173`. Si no se define, se permite cualquier origen |
 
-Las tres variables son obligatorias y se validan una sola vez, al iniciar la aplicación, en `src/config/index.js`. Si falta alguna, la aplicación no arranca y muestra un error descriptivo:
+Las variables se validan una sola vez, al iniciar la aplicación, en `src/config/index.js` (función `loadConfig`). Si falta una obligatoria o algún valor no es válido, la aplicación no arranca y muestra un error descriptivo. Estos son los mensajes posibles:
 
 ```txt
 Falta configurar la variable de entorno: MONGODB_URI
+NODE_ENV inválido: "prod". Valores permitidos: development, test, production
+PORT inválido: "abc". Tiene que ser un número entre 1 y 65535
+LOG_LEVEL inválido: "warn". Valores permitidos: fatal, error, warning, info, http, debug
+CLIENT_URL inválida: "localhost:5173". Tiene que ser una URL http o https, por ejemplo http://localhost:5173
 ```
 
-El archivo `.env` no se sube al repositorio. `.env.example` documenta las variables que necesita el proyecto, sin valores reales. El resto del código lee la configuración importando el objeto `config` y nunca accede a `process.env` directamente. Los tests no usan este `.env`: tienen el suyo, `.env.test` (ver [Testing](#testing)).
+Un valor vacío (por ejemplo `LOG_LEVEL=`) cuenta como no definido. De `CLIENT_URL` se guarda solo el origen: `http://localhost:5173/` y `http://localhost:5173/panel` quedan como `http://localhost:5173`.
+
+Los archivos con valores reales (`.env`, `.env.test` y `.env.production`) no se suben al repositorio. Sus plantillas (`.env.example`, `.env.test.example` y `.env.production.example`) sí se suben, sin credenciales. Las variables definidas en el sistema tienen prioridad sobre las del `.env`: con `NODE_ENV=production npm start` (en Git Bash) la aplicación corre en producción aunque el `.env` diga `development`. El resto del código lee la configuración importando el objeto `config` y nunca accede a `process.env` directamente. Los tests no usan este `.env`: tienen el suyo, `.env.test` (ver [Testing](#testing)).
 
 ## Arquitectura
 
@@ -88,10 +101,13 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 
 ```txt
 .
+├── .dockerignore
 ├── .env.example
+├── .env.production.example
 ├── .env.test.example
 ├── .gitignore
 ├── .mocharc.json
+├── Dockerfile
 ├── README.md
 ├── package-lock.json
 ├── package.json
@@ -101,7 +117,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   │   ├── db.js                 Conexión a MongoDB
 │   │   └── logger.js             Logger central (Winston): niveles, formato y archivos
 │   ├── constants/
-│   │   └── index.js              Roles, estados, prioridades y límites del dominio
+│   │   └── index.js              Roles, estados, prioridades, entornos, niveles de log y límites
 │   ├── controllers/
 │   │   ├── delivery.controller.js
 │   │   ├── logger.controller.js  Endpoint de prueba del logger
@@ -110,7 +126,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   │   ├── store.controller.js
 │   │   └── user.controller.js
 │   ├── docs/
-│   │   ├── swagger.config.js     Configuración de Swagger: info, servidor local y tags
+│   │   ├── swagger.config.js     Configuración de Swagger: info, servidor local, tags y versión para producción
 │   │   ├── schemas.yaml          Schemas y respuestas reutilizables
 │   │   ├── users.yaml
 │   │   ├── orders.yaml
@@ -152,8 +168,9 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   ├── utils/
 │   │   ├── errorDictionary.js    Códigos de error, con su status y su mensaje
 │   │   ├── apiResponse.js        createError y errorResponse
+│   │   ├── pagination.js         Validación de page y limit, y armado de la respuesta paginada
 │   │   └── files.js              Metadata de los archivos cargados y borrado de archivos
-│   ├── app.js                    Configuración de Express y montaje de rutas
+│   ├── app.js                    Crea la aplicación de Express (createApp) y monta las rutas
 │   └── server.js                 Punto de entrada: conecta la base y levanta el servidor
 └── tests/
     ├── setup.js                  Entorno de testing: carga .env.test, conecta a la base de testing y la limpia
@@ -161,12 +178,15 @@ Request → Router → Controller → Service → Repository → Model → Mongo
     ├── users.test.js             Usuarios
     ├── orders.test.js            Pedidos y sus estados
     ├── deliveries.test.js        Entregas y sus estados
-    ├── stores.test.js            Comercio inexistente
+    ├── stores.test.js            Listado de comercios y comercio inexistente
     ├── mocks.test.js             Mocks y generateData
     ├── swagger.test.js           Ruta de Swagger y coherencia con la documentación
     ├── logging.test.js           Logs de errores, eventos, peticiones y /loggerTest
     ├── errors.test.js            Ruta inexistente, error 11000 y error inesperado
     ├── uploads.test.js           Carga de archivos: documentos de usuario y comprobantes de pedido
+    ├── pagination.test.js        Paginación de los cuatro listados
+    ├── configuracion.test.js     Validación de las variables de entorno
+    ├── produccion.test.js        Entornos de producción y desarrollo, y CORS
     └── entorno.test.js           Conexión a la base de testing, /health y limpieza
 ```
 
@@ -207,6 +227,9 @@ Los valores fijos del negocio están centralizados en `src/constants/index.js` c
 | `UPLOAD_FOLDERS` | `uploads/documents` (documentos de usuario) y `uploads/proofs` (comprobantes de pedido) |
 | `ALLOWED_FILE_TYPES` | Tipos de archivo permitidos, con la extensión con la que se guardan: `application/pdf` (`.pdf`), `image/jpeg` (`.jpg`), `image/png` (`.png`) y `image/webp` (`.webp`) |
 | `MAX_FILE_SIZE` | `5 * 1024 * 1024`: tamaño máximo de un archivo, en bytes (5 MB) |
+| `NODE_ENVIRONMENTS` | `development`, `test`, `production` |
+| `LOG_LEVELS` | `fatal`, `error`, `warning`, `info`, `http`, `debug`, con su número en Winston (0 a 5) |
+| `PAGINATION` | `DEFAULT_PAGE` (1), `DEFAULT_LIMIT` (10) y `MAX_LIMIT` (100) |
 
 ## Modelo de datos
 
@@ -261,15 +284,51 @@ La URL base en local es `http://localhost:8080`. Los endpoints se pueden probar 
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/health` | Verifica que la API está funcionando |
-| GET | `/loggerTest` | Genera un log de cada nivel para probar el logger (está en la raíz, fuera de `/api`; ver [Logging](#logging)) |
+| GET | `/health` | Verifica que la API está funcionando. Informa el entorno, el tiempo activo y la hora |
+| GET | `/loggerTest` | Genera un log de cada nivel para probar el logger (está en la raíz, fuera de `/api`; ver [Logging](#logging)). No está disponible en producción |
 | GET | `/api/docs` | Documentación interactiva de la API con Swagger (ver [Documentación con Swagger](#documentación-con-swagger)) |
+
+### Paginación
+
+Los listados (`GET /api/users`, `GET /api/stores`, `GET /api/orders` y `GET /api/deliveries`) devuelven los resultados de a una página, para que una respuesta nunca traiga toda la colección. Se controla con dos parámetros de query, los dos opcionales:
+
+| Parámetro | Por defecto | Detalle |
+| --- | --- | --- |
+| `page` | `1` | Número de página. Un entero desde 1 |
+| `limit` | `10` | Cantidad de elementos por página. Un entero entre 1 y 100 |
+
+Por ejemplo, `GET /api/users?page=2&limit=5` responde con esta estructura:
+
+```txt
+{
+  "status": "success",
+  "payload": [ ...los usuarios de la página 2 ],
+  "page": 2,
+  "limit": 5,
+  "total": 12,
+  "totalPages": 3
+}
+```
+
+| Campo | Qué contiene |
+| --- | --- |
+| `payload` | Los elementos de la página, hasta `limit` |
+| `page` | La página devuelta |
+| `limit` | La cantidad de elementos por página |
+| `total` | La cantidad total de elementos de la colección |
+| `totalPages` | La cantidad de páginas: `total` dividido `limit`, redondeado hacia arriba. Es `0` si no hay elementos |
+
+* Los elementos salen por orden de creación (por `_id`), siempre el mismo. Por eso, al recorrer las páginas, cada elemento aparece una sola vez.
+* Una página más allá de la última responde `200` con `payload` vacío y el `total` real.
+* Si `page` o `limit` no son enteros positivos, o `limit` supera 100, la respuesta es `400` con el error `INVALID_PAGINATION`.
+
+`src/utils/pagination.js` tiene `parsePagination`, que valida los parámetros y calcula cuántos elementos saltar, y `buildPage`, que arma la respuesta. El Service llama a las dos y el Repository hace la consulta con `sort`, `skip` y `limit`, y cuenta el total con `countDocuments`.
 
 ### Users
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/api/users` | Lista los usuarios |
+| GET | `/api/users` | Lista los usuarios, paginados |
 | GET | `/api/users/:uid` | Obtiene un usuario |
 | POST | `/api/users` | Crea un usuario |
 | PUT | `/api/users/:uid` | Actualiza un usuario |
@@ -293,7 +352,7 @@ Ejemplo de body para crear un usuario:
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/api/stores` | Lista los comercios |
+| GET | `/api/stores` | Lista los comercios, paginados |
 | GET | `/api/stores/:sid` | Obtiene un comercio |
 | POST | `/api/stores` | Crea un comercio |
 | PUT | `/api/stores/:sid` | Actualiza un comercio |
@@ -313,7 +372,7 @@ Ejemplo de body para crear un comercio:
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/api/orders` | Lista los pedidos, con el cliente (sin password) y el comercio |
+| GET | `/api/orders` | Lista los pedidos, paginados, con el cliente (sin password) y el comercio |
 | GET | `/api/orders/:oid` | Obtiene un pedido |
 | POST | `/api/orders` | Crea un pedido |
 | PUT | `/api/orders/:oid/status` | Actualiza el estado de un pedido |
@@ -356,7 +415,7 @@ Al actualizar el estado, el Service comprueba que sea uno de `ORDER_STATUS`; si 
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
-| GET | `/api/deliveries` | Lista las entregas, con el pedido y el repartidor (sin password) |
+| GET | `/api/deliveries` | Lista las entregas, paginadas, con el pedido y el repartidor (sin password) |
 | GET | `/api/deliveries/:did` | Obtiene una entrega |
 | POST | `/api/deliveries` | Crea una entrega |
 | PUT | `/api/deliveries/:did/status` | Actualiza el estado de una entrega |
@@ -383,7 +442,7 @@ Al actualizar el estado de una entrega, el Service comprueba que sea uno de `DEL
 
 ### Mocking
 
-Endpoints para generar datos de prueba durante el desarrollo, sin afectar el flujo normal de la API. Están pensados para completar la base rápido al testear, no para usarse desde una aplicación real.
+Endpoints para generar datos de prueba durante el desarrollo, sin afectar el flujo normal de la API. Están pensados para completar la base rápido al testear, no para usarse desde una aplicación real, y no están disponibles en producción (responden `ROUTE_NOT_FOUND`).
 
 | Método | Ruta | Descripción |
 | --- | --- | --- |
@@ -591,6 +650,7 @@ Para saber qué campo se repitió, el `errorHandler` lee `error.keyPattern` y lo
 | `INVALID_FILE_FIELD` | 400 | Campo de archivo inválido | El archivo no viene en el campo esperado (`document` o `proof`) o el campo no tiene nombre |
 | `INVALID_DOCUMENT_TYPE` | 400 | Tipo de documento inválido | El `type` enviado no es `user_document` ni `driver_license` |
 | `UPLOAD_ERROR` | 500 | Error al guardar el archivo | Multer no puede procesar o guardar el archivo, por ejemplo con un form-data cortado |
+| `INVALID_PAGINATION` | 400 | Paginación inválida: page y limit deben ser enteros positivos y limit no puede superar 100 | `page` o `limit` no son enteros positivos, o `limit` supera 100 |
 
 ### Códigos de estado HTTP
 
@@ -598,7 +658,7 @@ Para saber qué campo se repitió, el `errorHandler` lee `error.keyPattern` y lo
 | --- | --- |
 | 200 | Consulta, actualización o eliminación exitosa |
 | 201 | Recurso creado |
-| 400 | Datos inválidos, faltan campos obligatorios, el ID tiene un formato incorrecto, una cantidad de los mocks no es válida o el archivo cargado no es válido (falta, tipo no permitido o campo incorrecto) |
+| 400 | Datos inválidos, faltan campos obligatorios, el ID tiene un formato incorrecto, los parámetros de paginación no son válidos, una cantidad de los mocks no es válida o el archivo cargado no es válido (falta, tipo no permitido o campo incorrecto) |
 | 404 | El recurso solicitado no existe, o la ruta no existe |
 | 409 | El email ya está registrado, o se repite el valor de otro campo único |
 | 413 | El archivo cargado supera el tamaño máximo |
@@ -651,6 +711,15 @@ Casos de la carga de archivos:
 | `POST /api/users/:uid/documents` con un usuario que no existe | `404`, `USER_NOT_FOUND` |
 | `POST /api/orders/:oid/proof` con un pedido que no existe | `404`, `ORDER_NOT_FOUND` |
 | `POST /api/orders/:oid/proof` sin archivo, o con un tipo, un tamaño o un campo (`proof`) inválido | Los mismos errores de arriba |
+
+Casos de la paginación:
+
+| Request | Resultado esperado |
+| --- | --- |
+| `GET /api/users?page=0` (también `-1`, `1.5` o `abc`) | `400`, `INVALID_PAGINATION` |
+| `GET /api/orders?limit=101` | `400`, `INVALID_PAGINATION` |
+| `GET /api/stores?limit=abc` (también `0` o `-5`) | `400`, `INVALID_PAGINATION` |
+| `GET /api/deliveries?page=1&page=2` (el parámetro repetido) | `400`, `INVALID_PAGINATION` |
 
 Todos estos casos están automatizados en la suite de tests, como se explica en [Testing](#testing).
 
@@ -725,13 +794,14 @@ logs
 
 ### Comportamiento según el entorno
 
-El nivel mínimo sale de `NODE_ENV`, que se lee a través de `config`:
+El nivel mínimo que se muestra en la consola sale de `LOG_LEVEL` y, si no está definida, de `NODE_ENV`, que se leen a través de `config`:
 
-| `NODE_ENV` | Consola | Archivo |
+| Configuración | Consola | Archivo |
 | --- | --- | --- |
-| `development` (y cualquier otro valor, salvo `test`) | Desde `debug`: los seis niveles | `error` y `fatal` |
-| `production` | Desde `info`: sin `debug` ni `http` | `error` y `fatal` |
-| `test` (lo define `tests/setup.js`) | Sin salida | No escribe archivos |
+| `LOG_LEVEL` definida (con `NODE_ENV` distinto de `test`) | Desde ese nivel | `error` y `fatal` |
+| Sin `LOG_LEVEL` y `NODE_ENV=development` | Desde `debug`: los seis niveles | `error` y `fatal` |
+| Sin `LOG_LEVEL` y `NODE_ENV=production` | Desde `info`: sin `debug` ni `http` | `error` y `fatal` |
+| `NODE_ENV=test` (lo define `tests/setup.js`) | Sin salida | No escribe archivos |
 
 ### Cómo probar el logger
 
@@ -747,7 +817,7 @@ El nivel mínimo sale de `NODE_ENV`, que se lee a través de `config`:
 1. Iniciar el servidor con `NODE_ENV=development` y hacer `GET http://localhost:8080/loggerTest`.
 2. En la consola aparecen las seis líneas de prueba, de `debug` a `fatal`, más la línea `http` de la propia petición.
 3. Se crea `logs/error-<fecha>.log` con **solo** dos líneas: la de `error` y la de `fatal`.
-4. Detener el servidor y volver a iniciarlo en producción (en Git Bash: `NODE_ENV=production npm run dev`; o cambiar `NODE_ENV` en el `.env`). Con la misma petición, la consola muestra solo `info`, `warning`, `error` y `fatal`, y el archivo recibe las mismas dos líneas.
+4. Detener el servidor y volver a iniciarlo con `LOG_LEVEL=info` (en Git Bash: `LOG_LEVEL=info npm run dev`; o agregar `LOG_LEVEL=info` al `.env`). Con la misma petición, la consola muestra solo `info`, `warning`, `error` y `fatal`, y el archivo recibe las mismas dos líneas. Con `NODE_ENV=production` esta prueba no se puede hacer: `/loggerTest` no existe en ese entorno y responde `ROUTE_NOT_FOUND`.
 
 Para ver un `fatal` real, poner una `MONGODB_URI` inválida en el `.env` e iniciar el servidor: registra el error, no arranca y termina con código de error.
 
@@ -774,7 +844,7 @@ La documentación está agrupada en cinco tags, y cada uno tiene su archivo en `
 | Mocks | `/api/mocks/mockingusers`, `/api/mocks/mockingorders`, `/api/mocks/generateData` | `mocks.yaml` |
 | Logger | `/loggerTest` | `logger.yaml` |
 
-`/loggerTest` es una herramienta de validación del logger, no una funcionalidad de negocio, y está en la raíz del servidor, fuera de `/api`. Los endpoints de Mocks son herramientas de desarrollo. No están documentados `/api/stores` ni `/health`, que sí figuran en [Endpoints](#endpoints).
+`/loggerTest` es una herramienta de validación del logger, no una funcionalidad de negocio, y está en la raíz del servidor, fuera de `/api`. Los endpoints de Mocks son herramientas de desarrollo. No están documentados `/api/stores` ni `/health`, que sí figuran en [Endpoints](#endpoints). En producción Swagger sigue disponible, pero sin los tags Mocks y Logger, porque esos endpoints no existen en ese entorno.
 
 De cada endpoint se documenta el método y la ruta, una descripción, los parámetros (de ruta o de query), el body esperado, la respuesta exitosa y los errores posibles, con el `code` real de cada uno. Cuando un mismo status puede corresponder a varios errores, se elige cada uno en un desplegable. Por ejemplo, el 400 de `PUT /api/orders/{oid}/status` puede ser `INVALID_ORDER_STATUS`, `INVALID_ID` o `INVALID_JSON`. La API no tiene autenticación, por eso no hay respuestas 401 ni 403.
 
@@ -786,15 +856,16 @@ Los schemas reutilizables están en `src/docs/schemas.yaml`:
 | `Store` | El comercio, que aparece dentro de un pedido cuando se consulta con sus datos completos |
 | `Document` | La metadata de un archivo cargado, que usan `User.documents` y `Order.proof` |
 | `SuccessResponse` | La base de toda respuesta exitosa, `{ status: "success" }`, a la que cada endpoint le suma su `payload` |
+| `PaginationResponse` | Los datos de paginación (`page`, `limit`, `total` y `totalPages`) que acompañan al `payload` de los listados |
 | `ErrorResponse` | La respuesta de error, `{ status, message, code }`, con los códigos de [Manejo de errores](#manejo-de-errores) |
 
-También define cuatro respuestas reutilizables: `InvalidId` (400, ID con formato inválido), `InternalServerError` (500), `FileTooLarge` (413, archivo demasiado grande) y `UploadServerError` (500 de los endpoints de carga: error inesperado o `UPLOAD_ERROR`).
+También define cinco respuestas reutilizables: `InvalidId` (400, ID con formato inválido), `InvalidPagination` (400, `page` o `limit` inválidos), `InternalServerError` (500), `FileTooLarge` (413, archivo demasiado grande) y `UploadServerError` (500 de los endpoints de carga: error inesperado o `UPLOAD_ERROR`), y dos parámetros reutilizables, `Page` y `Limit`, que usan los listados.
 
 Los dos endpoints de carga se documentan como `multipart/form-data`: indican el campo del archivo (`document` o `proof`), el campo extra `type` y sus valores permitidos, el formato y el tamaño máximo, la respuesta exitosa y cada error posible.
 
 ### Cómo está armada
 
-* `src/docs/swagger.config.js` tiene la configuración general: nombre, versión, descripción, servidor local (`http://localhost:` más el `PORT`) y los tags. Usa `swagger-jsdoc`, que arma la especificación a partir de los archivos `src/docs/**/*.yaml`. Esa ruta es relativa a la carpeta desde donde se inicia el servidor, por lo que hay que usar `npm run dev` o `npm start` desde la raíz del proyecto.
+* `src/docs/swagger.config.js` tiene la configuración general: nombre, versión, descripción, servidor local (`http://localhost:` más el `PORT`) y los tags. Usa `swagger-jsdoc`, que arma la especificación a partir de los archivos `src/docs/**/*.yaml`. Esa ruta es relativa a la carpeta desde donde se inicia el servidor, por lo que hay que usar `npm run dev` o `npm start` desde la raíz del proyecto. Además, `getSwaggerSpecs(nodeEnv)` devuelve la misma especificación sin los paths ni los tags de Mocks y Logger cuando `NODE_ENV` es `production`.
 * `src/app.js` monta Swagger UI en `/api/docs` con `swagger-ui-express`. La ruta va antes de `notFoundHandler`; si estuviera después, respondería `ROUTE_NOT_FOUND`.
 * La configuración de Swagger está separada de las rutas y los controllers, así que no hay documentación mezclada con la lógica de la API.
 * `tests/swagger.test.js` comprueba que `/api/docs` responde y que los endpoints y las respuestas documentadas coinciden con los que cubre la suite de tests (ver [Testing](#testing)).
@@ -833,6 +904,8 @@ Requiere Node.js 20 o superior y una base de datos de testing (ver la sección s
 npm install
 ```
 
+Hay que usar `npm install`, sin `--omit=dev`: Mocha, Chai y Supertest son dependencias de desarrollo.
+
 2. Crear el archivo `.env.test` a partir de la plantilla `.env.test.example`:
 
 ```bash
@@ -847,9 +920,9 @@ cp .env.test.example .env.test
 npm test
 ```
 
-Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (180 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
+Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (244 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
 
-Para correr solo un recurso se filtra por el nombre de su `describe` (`Users`, `Orders`, `Deliveries`, `Stores`, `Mocks`, `Swagger` o `Carga de archivos`):
+Para correr solo un recurso se filtra por el nombre de su `describe` (`Users`, `Orders`, `Deliveries`, `Stores`, `Mocks`, `Swagger`, `Paginación`, `Configuración`, `Entornos`, `CORS` o `Carga de archivos`):
 
 ```bash
 npm test -- --grep "^Orders"
@@ -886,7 +959,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 ### Datos controlados y limpieza
 
 * Cada archivo de `tests/` agrupa un recurso y tiene un `beforeEach` que vacía las colecciones (`clearDatabase`). Cada test arranca con la base vacía, así que no depende del estado previo ni del orden de ejecución.
-* Los datos se crean dentro de cada test usando la propia API, con las funciones de `tests/helpers.js` (`createUser`, `createOrder`, `createDelivery`, etc.). Nunca se cargan a mano. Por ejemplo, para probar un pedido primero se crean un cliente y un comercio, y el pedido se arma con sus IDs.
+* Los datos se crean dentro de cada test usando la propia API, con las funciones de `tests/helpers.js` (`createUser`, `createOrder`, `createDelivery`, etc.). No se cargan a mano en la base. Por ejemplo, para probar un pedido primero se crean un cliente y un comercio, y el pedido se arma con sus IDs. La excepción son los tests de paginación, que necesitan 25 elementos por listado y los insertan de una vez con los repositories (`insertMany`), en lugar de hacer cien peticiones.
 * Antes de todos los tests (`beforeAll`) se conecta a la base, se crean los índices (como el índice único del email) y se vacía todo. Al terminar (`afterAll`) se vacía de nuevo y se desconecta. Por eso la base queda limpia y una segunda corrida seguida da el mismo resultado.
 * La limpieza usa `deleteMany`, y no borrar la base entera, para no perder los índices.
 * Los tests de carga arman los archivos en memoria (no hay archivos de prueba en el repositorio) y, después de cada test, borran de `uploads/` solo los archivos que ese test creó, así que no tocan lo que ya hubiera en esas carpetas.
@@ -904,15 +977,186 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 | `tests/swagger.test.js` | `GET /api/docs` y la coherencia entre los endpoints documentados y los que cubre la suite |
 | `tests/uploads.test.js` | `POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`: carga exitosa, reemplazo del comprobante, cada error de validación, que no queden archivos sueltos, el borrado de los archivos al eliminar el usuario o el pedido y lo que registra el logger |
 | `tests/errors.test.js` | Ruta inexistente (`ROUTE_NOT_FOUND`), error `11000` de otros campos (`DUPLICATE_KEY`) y error inesperado (`INTERNAL_SERVER_ERROR`) |
-| `tests/stores.test.js` | `GET /api/stores/:sid` con un comercio que no existe. Stores no está en Swagger ni es parte de lo pedido: el resto se usa como dato de apoyo para crear pedidos |
-| `tests/entorno.test.js` | Conexión a la base de testing, `GET /health` y la limpieza de colecciones |
+| `tests/stores.test.js` | `GET /api/stores` (con comercios, sin comercios y con un error `500`) y `GET /api/stores/:sid` con un comercio que no existe. Stores no está en Swagger: el resto de sus endpoints se usa como dato de apoyo para crear pedidos |
+| `tests/pagination.test.js` | La paginación de los cuatro listados: valores por defecto, `page` y `limit`, el límite máximo, la última página, una página fuera de rango, el orden estable al recorrer todas las páginas, la colección vacía y los valores inválidos (`INVALID_PAGINATION`) |
+| `tests/configuracion.test.js` | La validación de las variables de entorno (`loadConfig`): las obligatorias, `NODE_ENV`, `PORT`, `LOG_LEVEL` y `CLIENT_URL`, y que los mensajes de error no muestren la URI de la base |
+| `tests/produccion.test.js` | Los entornos: en producción los mocks y `/loggerTest` responden `ROUTE_NOT_FOUND` y Swagger no los documenta; fuera de producción están disponibles. También cubre el CORS con y sin `CLIENT_URL` |
+| `tests/entorno.test.js` | Conexión a la base de testing, `GET /health` (con el entorno, el uptime y la hora) y la limpieza de colecciones |
 
 ### Qué verifica cada test
 
 * **Respuestas exitosas:** el status HTTP, `status: "success"` y la estructura del `payload`: las propiedades exactas de cada entidad, el formato de los IDs (24 caracteres hexadecimales) y de las fechas (ISO), los valores calculados (como el `total` de un pedido) y que nunca se devuelva el `password`. En los `GET` por ID se verifica además lo que trae `populate` (cliente, comercio, pedido o repartidor completos).
-* **Errores esperados:** el status HTTP y que el body sea exactamente `{ status, message, code }`, con el mensaje del diccionario de errores. Cubre datos incompletos, IDs inválidos, JSON mal formado, recursos inexistentes, estados inválidos, cantidades inválidas de los mocks y rutas inexistentes.
+* **Errores esperados:** el status HTTP y que el body sea exactamente `{ status, message, code }`, con el mensaje del diccionario de errores. Cubre datos incompletos, IDs inválidos, JSON mal formado, recursos inexistentes, estados inválidos, paginación inválida, cantidades inválidas de los mocks y rutas inexistentes.
 * **Archivos:** que el archivo quede en `uploads/` con el nombre generado y la metadata correcta, que los errores no dejen archivos sueltos, que reemplazar un comprobante borre el anterior y que eliminar un usuario o un pedido borre sus archivos.
+* **Configuración y entornos:** que la aplicación no arranque con variables faltantes o inválidas, que en producción los endpoints internos no existan y que el CORS respete `CLIENT_URL`.
 * **Coherencia con Swagger:** cada respuesta documentada en `src/docs/*.yaml` tiene su test (por ejemplo, un `404` documentado tiene un test que lo provoca y verifica su `code`). Además, `tests/swagger.test.js` compara la lista de endpoints y status documentados con una tabla de lo que cubre la suite: si se documenta algo nuevo y no se agrega su test, falla.
+
+## Producción y Docker
+
+La API se puede ejecutar en producción de dos maneras: directamente con Node.js o dentro de un contenedor Docker. En las dos la configuración llega por variables de entorno, y ningún valor secreto está en el repositorio ni en la imagen.
+
+### Preparación para producción
+
+* **Variables por entorno:** `NODE_ENV` define el entorno (`development`, `test` o `production`) y cada uno tiene su plantilla, sin valores:
+
+| Plantilla (se sube al repositorio) | Archivo con valores reales (no se sube) | Para qué |
+| --- | --- | --- |
+| `.env.example` | `.env` | Desarrollo local |
+| `.env.test.example` | `.env.test` | Tests (ver [Testing](#testing)) |
+| `.env.production.example` | `.env.production` | Producción y Docker |
+
+* **Mínimo para producción:** `PORT`, `MONGODB_URI` y `NODE_ENV=production`. `LOG_LEVEL` y `CLIENT_URL` son opcionales (ver [Variables de entorno](#variables-de-entorno)). Aparte de la base de datos, `CLIENT_URL` es la única URL externa que usa la API, y sirve para que solo el frontend indicado pueda hacer peticiones desde el navegador. La API no tiene autenticación, así que no hay variable de JWT.
+* **Validación al iniciar:** si falta una variable obligatoria o tiene un valor inválido, la aplicación no arranca y explica qué falló, sin mostrar el valor de `MONGODB_URI`.
+* **Logs:** en producción la consola muestra desde `info` (sin `debug` ni `http`), salvo que se defina `LOG_LEVEL`. Los errores graves van además a `logs/` (ver [Logging](#logging)).
+* **Secretos:** las credenciales viven solo en los archivos reales (`.env`, `.env.production`, `.env.test`), que están en el `.gitignore` y en el `.dockerignore`.
+
+### Health check
+
+`GET /health` sirve para comprobar que la API está viva, por ejemplo después de un despliegue:
+
+```json
+{
+  "status": "success",
+  "message": "API funcionando",
+  "environment": "production",
+  "uptime": 125,
+  "timestamp": "2026-11-27T15:30:00.000Z"
+}
+```
+
+| Campo | Qué contiene |
+| --- | --- |
+| `status` | `success` |
+| `message` | `API funcionando` |
+| `environment` | El `NODE_ENV` con el que corre la aplicación |
+| `uptime` | Los segundos que lleva activo el proceso |
+| `timestamp` | La hora del servidor, en formato ISO |
+
+No incluye nada sensible: ni la URI de la base, ni otras variables de entorno, ni versiones. El servidor empieza a escuchar recién después de conectarse a la base de datos, así que si `/health` responde, esa conexión inicial se hizo. El endpoint no vuelve a consultar la base.
+
+### Endpoints internos en producción
+
+Criterio: los endpoints que existen solo para desarrollar y validar la API no se exponen en producción. La aplicación los monta únicamente cuando `NODE_ENV` no es `production`; en producción esas rutas no existen y responden `404` con `ROUTE_NOT_FOUND`.
+
+| Endpoint | Desarrollo y test | Producción | Motivo |
+| --- | --- | --- | --- |
+| `GET /api/mocks/mockingusers` y `GET /api/mocks/mockingorders` | Disponibles | `404` | Generan datos falsos |
+| `POST /api/mocks/generateData` | Disponible | `404` | Guarda datos falsos en la base real |
+| `GET /loggerTest` | Disponible | `404` | Genera logs de prueba, incluidos `error` y `fatal`, que ensuciarían los archivos de log |
+| `/api/docs` (Swagger) | Documentación completa | Disponible, sin los tags Mocks y Logger | No debe documentar endpoints que no existen |
+| `GET /health` | Disponible | Disponible | Es el control de estado del despliegue |
+
+### Ejecutar en producción sin Docker
+
+```bash
+npm ci --omit=dev
+NODE_ENV=production npm start
+```
+
+`npm ci` instala las versiones exactas del `package-lock.json` y `--omit=dev` deja afuera las dependencias de desarrollo (nodemon, Mocha, Chai y Supertest). Para desarrollar y correr los tests hay que usar `npm install`, que sí las instala. Las variables salen del `.env` o del sistema; las del sistema tienen prioridad, por eso `NODE_ENV=production` alcanza aunque el `.env` diga `development` (la sintaxis es la de Git Bash o Linux).
+
+### Docker
+
+Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/) (en Windows, normalmente con WSL 2) o Docker Engine. Los comandos son los mismos en Git Bash, PowerShell y Linux.
+
+#### Archivos
+
+| Archivo | Qué hace |
+| --- | --- |
+| `Dockerfile` | La receta de la imagen |
+| `.dockerignore` | Lista lo que no se copia a la imagen |
+
+El `Dockerfile` parte de `node:22-alpine`, una imagen liviana con Node 22, y hace esto:
+
+* Instala solo las dependencias de producción (`npm ci --omit=dev`). Copia primero `package*.json` y después el código, así Docker reutiliza la capa de dependencias mientras no cambien.
+* Corre con el usuario `node`, sin permisos de administrador. Las carpetas `uploads` y `logs` se crean con ese usuario como dueño, para que la aplicación pueda escribir.
+* Define `NODE_ENV=production` y `PORT=8080`, expone el puerto 8080 y arranca con `npm start`.
+
+El `.dockerignore` deja afuera `node_modules`, todos los `.env*`, `logs`, `uploads`, `coverage`, `tests`, `.git` y los archivos de documentación y de Docker. Así la imagen no lleva credenciales ni archivos de la máquina de desarrollo.
+
+#### Construir la imagen
+
+Desde la raíz del proyecto:
+
+```bash
+docker build -t shipnow-api .
+```
+
+#### Variables de entorno desde un archivo externo
+
+Las variables no se guardan en la imagen: se pasan al ejecutar el contenedor desde un archivo. Crear `.env.production` a partir de la plantilla:
+
+```bash
+cp .env.production.example .env.production
+```
+
+Y completar `MONGODB_URI`:
+
+```txt
+PORT=8080
+MONGODB_URI=mongodb+srv://<usuario>:<password>@<cluster>.mongodb.net/<nombre-de-la-base>?retryWrites=true&w=majority
+NODE_ENV=production
+LOG_LEVEL=info
+CLIENT_URL=
+```
+
+* Los valores van **sin comillas**: Docker las toma como parte del valor y la URI queda inválida.
+* Los valores del archivo tienen prioridad sobre los que la imagen define (`NODE_ENV` y `PORT`).
+* Con MongoDB Atlas hay que permitir en *Network Access* la IP desde la que sale el contenedor, que es la misma de la máquina donde corre Docker. Con un MongoDB local, `localhost` dentro del contenedor es el propio contenedor: en Docker Desktop se usa `host.docker.internal` en la URI.
+
+#### Ejecutar el contenedor
+
+```bash
+docker run --rm --name shipnow-api --env-file .env.production -p 8080:8080 shipnow-api
+```
+
+| Opción | Qué hace |
+| --- | --- |
+| `--rm` | Borra el contenedor al detenerlo |
+| `--name shipnow-api` | Le pone nombre, para referirse a él en otros comandos |
+| `--env-file .env.production` | Carga las variables desde el archivo externo |
+| `-p 8080:8080` | Publica el puerto: `puerto de la máquina:puerto del contenedor` |
+| `shipnow-api` | El nombre de la imagen construida antes |
+
+Si todo está bien, la consola muestra `MongoDB conectado` y `Servidor escuchando en el puerto 8080`. Para dejarlo en segundo plano se agrega `-d`; entonces los logs se ven con `docker logs -f shipnow-api` y se detiene con `docker stop shipnow-api`.
+
+**Puerto:** la API escucha en el puerto de `PORT` dentro del contenedor (8080) y `-p` lo publica en la máquina. Para usar otro puerto de la máquina se cambia solo el primer número, por ejemplo `-p 3000:8080`, y se entra por `http://localhost:3000`. Si se cambia `PORT` en el archivo, el segundo número de `-p` tiene que ser el mismo. En Swagger, el botón *Try it out* usa `http://localhost:` más el `PORT` del contenedor, así que para probar desde ahí conviene publicar el 8080.
+
+#### Probar que funciona
+
+Con el contenedor corriendo:
+
+| Qué | Dirección | Resultado esperado |
+| --- | --- | --- |
+| Health check | `http://localhost:8080/health` | `200`, con `"environment": "production"` |
+| Swagger | `http://localhost:8080/api/docs` | La documentación, sin los tags Mocks y Logger |
+| Endpoint principal | `http://localhost:8080/api/users` | `200`, con `payload`, `page`, `limit`, `total` y `totalPages` |
+| Endpoint interno | `http://localhost:8080/loggerTest` | `404`, con `ROUTE_NOT_FOUND` |
+
+Desde la terminal: `curl http://localhost:8080/health`.
+
+#### Logs y archivos cargados
+
+* **Logs:** la consola del contenedor se lee con `docker logs shipnow-api`. Los errores graves (`error` y `fatal`) se guardan además en `/app/logs`, dentro del contenedor.
+* **Archivos cargados:** se guardan en `/app/uploads`, dentro del contenedor, y **se pierden cuando el contenedor se borra**. La base guarda solo la metadata, así que quedaría apuntando a archivos que ya no existen. Para conservarlos se monta un volumen:
+
+```bash
+docker run --rm --name shipnow-api --env-file .env.production -p 8080:8080 -v shipnow-uploads:/app/uploads -v shipnow-logs:/app/logs shipnow-api
+```
+
+El volumen `shipnow-uploads` conserva los archivos entre un contenedor y el siguiente; `shipnow-logs` hace lo mismo con los logs. Como los archivos están en el disco de ese volumen, con varias instancias de la API no se compartirían: para escalar horizontalmente habría que pasar a un almacenamiento externo.
+
+#### Qué no se sube
+
+| Qué | Dónde se ignora |
+| --- | --- |
+| `.env`, `.env.production`, `.env.test` | `.gitignore` y `.dockerignore` |
+| `logs`, `uploads`, `node_modules`, `coverage` | `.gitignore` y `.dockerignore` |
+| `tests`, `.git`, `README.md`, `Dockerfile` | `.dockerignore`: están en el repositorio, pero no en la imagen |
+
+#### Tests
+
+La imagen no incluye los tests ni las dependencias de desarrollo, así que la suite se corre en la máquina de desarrollo con `npm test`, contra la base de testing (ver [Testing](#testing)).
 
 ## Autor
 
