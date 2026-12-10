@@ -16,7 +16,7 @@ El proyecto está organizado en una arquitectura por capas (Controller → Servi
 * Multer, para recibir archivos (`multipart/form-data`) y guardarlos en disco
 * nodemon, en desarrollo
 * Mocha, Chai y supertest, para los tests funcionales (ver [Testing](#testing))
-* Docker, para ejecutar la API en un contenedor
+* Docker y Docker Compose, para ejecutar la API (y una base MongoDB) en contenedores
 
 ## Instalación y ejecución
 
@@ -108,6 +108,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 ├── .gitignore
 ├── .mocharc.json
 ├── Dockerfile
+├── docker-compose.yml
 ├── README.md
 ├── package-lock.json
 ├── package.json
@@ -993,7 +994,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 
 ## Producción y Docker
 
-La API se puede ejecutar en producción de dos maneras: directamente con Node.js o dentro de un contenedor Docker. En las dos la configuración llega por variables de entorno, y ningún valor secreto está en el repositorio ni en la imagen.
+La API se puede ejecutar en producción de dos maneras: directamente con Node.js o dentro de contenedores Docker (con Docker Compose, junto con su base MongoDB). En las dos la configuración llega por variables de entorno, y ningún valor secreto está en el repositorio ni en la imagen.
 
 ### Preparación para producción
 
@@ -1057,7 +1058,7 @@ NODE_ENV=production npm start
 
 ### Docker
 
-Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/) (en Windows, normalmente con WSL 2) o Docker Engine. Los comandos son los mismos en Git Bash, PowerShell y Linux.
+Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/) (en Windows, normalmente con WSL 2), que ya incluye Docker Compose, o Docker Engine con el plugin de Compose. Los comandos son los mismos en Git Bash, PowerShell y Linux.
 
 #### Archivos
 
@@ -1065,16 +1066,65 @@ Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/) (en W
 | --- | --- |
 | `Dockerfile` | La receta de la imagen |
 | `.dockerignore` | Lista lo que no se copia a la imagen |
+| `docker-compose.yml` | Levanta la API y MongoDB juntas, con un solo comando |
 
-El `Dockerfile` parte de `node:22-alpine`, una imagen liviana con Node 22, y hace esto:
+El `Dockerfile` tiene dos etapas (*multi-stage*) y parte de `node:22-alpine`, una imagen liviana con Node 22:
 
-* Instala solo las dependencias de producción (`npm ci --omit=dev`). Copia primero `package*.json` y después el código, así Docker reutiliza la capa de dependencias mientras no cambien.
+* **Etapa `deps`:** instala solo las dependencias de producción (`npm ci --omit=dev`). Copia primero `package*.json`, así Docker reutiliza esta capa mientras las dependencias no cambien.
+* **Etapa final:** parte de una imagen limpia y copia solo `node_modules`, `package*.json` y `src`. No lleva la caché de npm ni nada de lo que se usó para instalar.
 * Corre con el usuario `node`, sin permisos de administrador. Las carpetas `uploads` y `logs` se crean con ese usuario como dueño, para que la aplicación pueda escribir.
 * Define `NODE_ENV=production` y `PORT=8080`, expone el puerto 8080 y arranca con `npm start`.
+* Incluye un `HEALTHCHECK`: cada 30 segundos consulta `/health` y Docker marca el contenedor como `healthy` o `unhealthy`, lo que se ve con `docker ps`.
 
 El `.dockerignore` deja afuera `node_modules`, todos los `.env*`, `logs`, `uploads`, `coverage`, `tests`, `.git` y los archivos de documentación y de Docker. Así la imagen no lleva credenciales ni archivos de la máquina de desarrollo.
 
-#### Construir la imagen
+#### Con Docker Compose (API y MongoDB)
+
+Es la forma más simple de probar todo junto: un solo comando levanta la API y una base MongoDB local, sin cuenta de Atlas ni archivo de variables.
+
+```bash
+docker compose up --build
+```
+
+Con la versión antigua de Compose el comando es `docker-compose up --build`. La primera vez descarga la imagen de MongoDB y construye la de la API, así que tarda unos minutos.
+
+Lo que hace `docker-compose.yml`:
+
+| Servicio | Imagen | Puerto | Para qué |
+| --- | --- | --- | --- |
+| `mongo` | `mongo:7` | 27017, solo dentro de la red de Compose (no se publica en la máquina) | La base de datos |
+| `api` | La del `Dockerfile` | 8080, publicado en la máquina | La API |
+
+* **La API espera a la base:** `mongo` tiene un `healthcheck` que le hace un `ping` a MongoDB cada 10 segundos, y `api` tiene `depends_on` con `condition: service_healthy`. Compose arranca la API recién cuando MongoDB responde, así que no falla por iniciar antes que la base.
+* **Variables:** Compose se las pasa a la API, sin archivo externo:
+
+| Variable | Valor | Detalle |
+| --- | --- | --- |
+| `PORT` | `8080` | El puerto del contenedor |
+| `NODE_ENV` | `production` | Entorno de producción |
+| `MONGODB_URI` | `mongodb://mongo:27017/shipnow` | `mongo` es el nombre del servicio de MongoDB dentro de la red de Compose |
+| `LOG_LEVEL` | `info` | Nivel de log |
+
+* **Volúmenes:** `mongo-data` guarda la base, `uploads` los archivos cargados y `logs` los logs. Los datos sobreviven cuando se detienen los contenedores.
+* **Sin usuario ni contraseña en MongoDB:** como el puerto 27017 no se publica, solo la API puede conectarse. Es práctico para evaluar el proyecto; para un despliegue real conviene una base con credenciales, como Atlas.
+* Si el puerto 8080 de la máquina está ocupado, se cambia el primer número de `"8080:8080"` en `docker-compose.yml`.
+
+Comandos útiles:
+
+```bash
+docker compose up --build -d   # en segundo plano
+docker compose logs -f api     # ver los logs de la API
+docker compose down            # detiene y borra los contenedores, y conserva los datos
+docker compose down -v         # además borra los volúmenes: la base, los uploads y los logs
+```
+
+Cuando la API está corriendo se prueba como se explica en [Probar que funciona](#probar-que-funciona).
+
+#### Construir y ejecutar solo la imagen (con MongoDB Atlas)
+
+Si en lugar de la base de Compose se quiere usar una base propia, por ejemplo Atlas, se construye y se ejecuta solo la imagen de la API, como se explica a continuación.
+
+##### Construir la imagen
 
 Desde la raíz del proyecto:
 
@@ -1082,7 +1132,7 @@ Desde la raíz del proyecto:
 docker build -t shipnow-api .
 ```
 
-#### Variables de entorno desde un archivo externo
+##### Variables de entorno desde un archivo externo
 
 Las variables no se guardan en la imagen: se pasan al ejecutar el contenedor desde un archivo. Crear `.env.production` a partir de la plantilla:
 
@@ -1104,7 +1154,7 @@ CLIENT_URL=
 * Los valores del archivo tienen prioridad sobre los que la imagen define (`NODE_ENV` y `PORT`).
 * Con MongoDB Atlas hay que permitir en *Network Access* la IP desde la que sale el contenedor, que es la misma de la máquina donde corre Docker. Con un MongoDB local, `localhost` dentro del contenedor es el propio contenedor: en Docker Desktop se usa `host.docker.internal` en la URI.
 
-#### Ejecutar el contenedor
+##### Ejecutar el contenedor
 
 ```bash
 docker run --rm --name shipnow-api --env-file .env.production -p 8080:8080 shipnow-api
@@ -1124,7 +1174,7 @@ Si todo está bien, la consola muestra `MongoDB conectado` y `Servidor escuchand
 
 #### Probar que funciona
 
-Con el contenedor corriendo:
+Con la API corriendo (con Compose o con `docker run`):
 
 | Qué | Dirección | Resultado esperado |
 | --- | --- | --- |
@@ -1138,7 +1188,7 @@ Desde la terminal: `curl http://localhost:8080/health`.
 #### Logs y archivos cargados
 
 * **Logs:** la consola del contenedor se lee con `docker logs shipnow-api`. Los errores graves (`error` y `fatal`) se guardan además en `/app/logs`, dentro del contenedor.
-* **Archivos cargados:** se guardan en `/app/uploads`, dentro del contenedor, y **se pierden cuando el contenedor se borra**. La base guarda solo la metadata, así que quedaría apuntando a archivos que ya no existen. Para conservarlos se monta un volumen:
+* **Archivos cargados:** se guardan en `/app/uploads`, dentro del contenedor. Con Docker Compose ya están en un volumen. Con `docker run` **se pierden cuando el contenedor se borra**. La base guarda solo la metadata, así que quedaría apuntando a archivos que ya no existen. Con `docker run` se conservan montando un volumen:
 
 ```bash
 docker run --rm --name shipnow-api --env-file .env.production -p 8080:8080 -v shipnow-uploads:/app/uploads -v shipnow-logs:/app/logs shipnow-api
@@ -1152,7 +1202,7 @@ El volumen `shipnow-uploads` conserva los archivos entre un contenedor y el sigu
 | --- | --- |
 | `.env`, `.env.production`, `.env.test` | `.gitignore` y `.dockerignore` |
 | `logs`, `uploads`, `node_modules`, `coverage` | `.gitignore` y `.dockerignore` |
-| `tests`, `.git`, `README.md`, `Dockerfile` | `.dockerignore`: están en el repositorio, pero no en la imagen |
+| `tests`, `.git`, `README.md`, `Dockerfile`, `docker-compose.yml` | `.dockerignore`: están en el repositorio, pero no en la imagen |
 
 #### Tests
 
