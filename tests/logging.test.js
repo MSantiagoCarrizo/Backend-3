@@ -1,4 +1,9 @@
 import { mock } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect } from 'chai';
 import { api } from './helpers.js';
 import logger from '../src/config/logger.js';
@@ -122,5 +127,67 @@ describe('Registro de peticiones', () => {
 
     expect(http.mock.callCount()).to.equal(1);
     expect(http.mock.calls[0].arguments[0]).to.match(/^GET \/health 200 - \d+ms$/);
+  });
+});
+
+const LEVELS = ['fatal', 'error', 'warning', 'info', 'http', 'debug'];
+const LOGGER_URL = pathToFileURL(join(process.cwd(), 'src/config/logger.js')).href;
+const LOG_EACH_LEVEL = `
+const { default: logger } = await import(process.env.LOGGER_URL);
+for (const level of ${JSON.stringify(LEVELS)}) logger[level]('mensaje ' + level);
+logger.on('finish', () => setTimeout(() => process.exit(0), 50));
+logger.end();
+`;
+
+const runLoggerIn = (nodeEnv) => {
+  const dir = mkdtempSync(join(tmpdir(), 'shipnow-logs-'));
+  const { LOG_LEVEL, ...env } = process.env;
+
+  try {
+    const { stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', LOG_EACH_LEVEL], {
+      cwd: dir,
+      env: { ...env, NODE_ENV: nodeEnv, LOGGER_URL },
+      encoding: 'utf8',
+    });
+    const logsDir = join(dir, 'logs');
+    const files = existsSync(logsDir) ? readdirSync(logsDir).filter((name) => name.endsWith('.log')) : [];
+    const read = (prefix) => {
+      const file = files.find((name) => name.startsWith(prefix));
+      return file ? readFileSync(join(logsDir, file), 'utf8') : '';
+    };
+
+    return { stdout, stderr, files, combined: read('combined-'), error: read('error-') };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+const levelsIn = (text) => LEVELS.filter((level) => text.includes(`mensaje ${level}`));
+
+describe('Destinos de los logs según el entorno', () => {
+  it('en desarrollo escribe en la consola, en combined y los errores en error', () => {
+    const { stdout, stderr, combined, error } = runLoggerIn('development');
+
+    expect(levelsIn(stdout)).to.deep.equal(LEVELS);
+    expect(stderr).to.equal('');
+    expect(levelsIn(combined)).to.deep.equal(LEVELS);
+    expect(levelsIn(error)).to.deep.equal(['fatal', 'error']);
+  });
+
+  it('en producción la consola solo muestra los fatal y los archivos reciben desde info', () => {
+    const { stdout, stderr, combined, error } = runLoggerIn('production');
+
+    expect(stdout).to.equal('');
+    expect(levelsIn(stderr)).to.deep.equal(['fatal']);
+    expect(levelsIn(combined)).to.deep.equal(['fatal', 'error', 'warning', 'info']);
+    expect(levelsIn(error)).to.deep.equal(['fatal', 'error']);
+  });
+
+  it('en test no escribe en la consola ni crea archivos', () => {
+    const { stdout, stderr, files } = runLoggerIn('test');
+
+    expect(stdout).to.equal('');
+    expect(stderr).to.equal('');
+    expect(files).to.deep.equal([]);
   });
 });

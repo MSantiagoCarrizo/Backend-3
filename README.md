@@ -71,8 +71,8 @@ Para ejecutar la API en producción o dentro de un contenedor Docker, ver [Produ
 | --- | --- | --- |
 | `PORT` | Sí | Puerto en el que corre el servidor. Un entero entre 1 y 65535 |
 | `MONGODB_URI` | Sí | URI de conexión a MongoDB, incluyendo el nombre de la base de datos |
-| `NODE_ENV` | Sí | Entorno de ejecución: `development`, `test` o `production`. Define qué endpoints internos están disponibles (ver [Producción y Docker](#producción-y-docker)) y, si no se define `LOG_LEVEL`, cuánto detalle se registra |
-| `LOG_LEVEL` | No | Nivel mínimo que se muestra en la consola: `fatal`, `error`, `warning`, `info`, `http` o `debug` (ver [Logging](#logging)). Si no se define, es `debug`, y `info` en producción |
+| `NODE_ENV` | Sí | Entorno de ejecución: `development`, `test` o `production`. Define qué endpoints internos están disponibles (ver [Producción y Docker](#producción-y-docker)), qué logs se muestran en la consola (todos en `development` y solo los `fatal` en `production`) y, si no se define `LOG_LEVEL`, cuánto detalle se registra |
+| `LOG_LEVEL` | No | Nivel mínimo que se registra en el archivo `combined` y, en desarrollo, en la consola: `fatal`, `error`, `warning`, `info`, `http` o `debug` (ver [Logging](#logging)). Si no se define, es `debug`, y `info` en producción |
 | `CLIENT_URL` | No | Origen del frontend al que se le permiten las peticiones desde otro origen (CORS), por ejemplo `http://localhost:5173`. Si no se define, se permite cualquier origen |
 
 Las variables se validan una sola vez, al iniciar la aplicación, en `src/config/index.js` (función `loadConfig`). Si falta una obligatoria o algún valor no es válido, la aplicación no arranca y muestra un error descriptivo. Estos son los mensajes posibles:
@@ -116,7 +116,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   ├── config/
 │   │   ├── index.js              Carga y valida las variables de entorno
 │   │   ├── db.js                 Conexión a MongoDB
-│   │   └── logger.js             Logger central (Winston): niveles, formato y archivos
+│   │   └── logger.js             Logger central (Winston): niveles, formato, consola y archivos
 │   ├── constants/
 │   │   └── index.js              Roles, estados, prioridades, entornos, niveles de log y límites
 │   ├── controllers/
@@ -182,7 +182,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
     ├── stores.test.js            Listado de comercios y comercio inexistente
     ├── mocks.test.js             Mocks y generateData
     ├── swagger.test.js           Ruta de Swagger y coherencia con la documentación
-    ├── logging.test.js           Logs de errores, eventos, peticiones y /loggerTest
+    ├── logging.test.js           Logs de errores, eventos, peticiones, /loggerTest y destinos por entorno
     ├── errors.test.js            Ruta inexistente, error 11000 y error inesperado
     ├── uploads.test.js           Carga de archivos: documentos de usuario y comprobantes de pedido
     ├── pagination.test.js        Paginación de los cuatro listados
@@ -753,7 +753,7 @@ Cada línea tiene fecha y hora, el nivel entre corchetes y el mensaje:
 2026-11-04 23:30:12 [http] GET /api/nada 404 - 3ms
 ```
 
-En la consola el nivel se muestra con color; en el archivo, no.
+En la consola el nivel se muestra con color; en los archivos, no.
 
 ### Qué se registra
 
@@ -775,12 +775,15 @@ Si el servidor no puede iniciar, `server.js` registra el `fatal` y termina con `
 
 ### Dónde se guardan los logs
 
-* **Consola:** los niveles habilitados para el entorno (ver más abajo).
-* **Archivo:** `logs/error-AAAA-MM-DD.log`, que guarda **solo** `error` y `fatal`. La carpeta `logs/` se crea sola al arrancar.
+* **Consola:** en desarrollo (`NODE_ENV=development`), desde el nivel configurado. En producción muestra **solo** los `fatal` (por la salida de errores, `stderr`), para que una falla que impide arrancar la API se vea en la terminal o en `docker logs`.
+* **`logs/combined-AAAA-MM-DD.log`:** toda la actividad, desde el nivel configurado.
+* **`logs/error-AAAA-MM-DD.log`:** **solo** `error` y `fatal`.
+
+La carpeta `logs/` se crea sola al arrancar. En `test` no se escribe ningún archivo.
 
 ### Rotación de archivos
 
-Se usa `winston-daily-rotate-file`: se crea un archivo por día (por ejemplo `error-2026-11-04.log`) y se conservan los últimos 14 días; los más viejos se eliminan solos. Dentro de `logs/` también aparece un archivo `.xxxx-audit.json`, que la librería usa para controlar la rotación.
+Se usa `winston-daily-rotate-file`: se crea un archivo de cada tipo por día (por ejemplo `combined-2026-11-04.log` y `error-2026-11-04.log`) y se conservan los últimos 14 días; los más viejos se eliminan solos. Dentro de `logs/` también aparece un archivo `.xxxx-audit.json` por cada tipo, que la librería usa para controlar la rotación.
 
 ### Qué ignora Git
 
@@ -795,14 +798,13 @@ logs
 
 ### Comportamiento según el entorno
 
-El nivel mínimo que se muestra en la consola sale de `LOG_LEVEL` y, si no está definida, de `NODE_ENV`, que se leen a través de `config`:
+El nivel mínimo sale de `LOG_LEVEL` y, si no está definida, de `NODE_ENV`: `debug` en desarrollo e `info` en producción. Las dos se leen a través de `config`. La consola muestra todo solo en desarrollo; en producción muestra únicamente los `fatal`, y el resto va solo a los archivos.
 
-| Configuración | Consola | Archivo |
-| --- | --- | --- |
-| `LOG_LEVEL` definida (con `NODE_ENV` distinto de `test`) | Desde ese nivel | `error` y `fatal` |
-| Sin `LOG_LEVEL` y `NODE_ENV=development` | Desde `debug`: los seis niveles | `error` y `fatal` |
-| Sin `LOG_LEVEL` y `NODE_ENV=production` | Desde `info`: sin `debug` ni `http` | `error` y `fatal` |
-| `NODE_ENV=test` (lo define `tests/setup.js`) | Sin salida | No escribe archivos |
+| `NODE_ENV` | Consola | `combined-<fecha>.log` | `error-<fecha>.log` |
+| --- | --- | --- | --- |
+| `development` | Desde el nivel configurado (sin `LOG_LEVEL`, los seis niveles) | Desde el nivel configurado | `error` y `fatal` |
+| `production` | Solo `fatal`, por `stderr` | Desde el nivel configurado (sin `LOG_LEVEL`, desde `info`: sin `debug` ni `http`) | `error` y `fatal` |
+| `test` (lo define `tests/setup.js`) | Sin salida | No se escribe | No se escribe |
 
 ### Cómo probar el logger
 
@@ -817,8 +819,8 @@ El nivel mínimo que se muestra en la consola sale de `LOG_LEVEL` y, si no está
 
 1. Iniciar el servidor con `NODE_ENV=development` y hacer `GET http://localhost:8080/loggerTest`.
 2. En la consola aparecen las seis líneas de prueba, de `debug` a `fatal`, más la línea `http` de la propia petición.
-3. Se crea `logs/error-<fecha>.log` con **solo** dos líneas: la de `error` y la de `fatal`.
-4. Detener el servidor y volver a iniciarlo con `LOG_LEVEL=info` (en Git Bash: `LOG_LEVEL=info npm run dev`; o agregar `LOG_LEVEL=info` al `.env`). Con la misma petición, la consola muestra solo `info`, `warning`, `error` y `fatal`, y el archivo recibe las mismas dos líneas. Con `NODE_ENV=production` esta prueba no se puede hacer: `/loggerTest` no existe en ese entorno y responde `ROUTE_NOT_FOUND`.
+3. Se crean `logs/combined-<fecha>.log`, con las mismas líneas que la consola, y `logs/error-<fecha>.log`, con **solo** dos líneas: la de `error` y la de `fatal`.
+4. Detener el servidor y volver a iniciarlo con `LOG_LEVEL=info` (en Git Bash: `LOG_LEVEL=info npm run dev`; o agregar `LOG_LEVEL=info` al `.env`). Con la misma petición, la consola y `combined` reciben solo `info`, `warning`, `error` y `fatal`, y el archivo de errores recibe las mismas dos líneas. Con `NODE_ENV=production` esta prueba no se puede hacer: `/loggerTest` no existe en ese entorno y responde `ROUTE_NOT_FOUND`.
 
 Para ver un `fatal` real, poner una `MONGODB_URI` inválida en el `.env` e iniciar el servidor: registra el error, no arranca y termina con código de error.
 
@@ -921,7 +923,7 @@ cp .env.test.example .env.test
 npm test
 ```
 
-Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (244 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
+Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (247 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
 
 Para correr solo un recurso se filtra por el nombre de su `describe` (`Users`, `Orders`, `Deliveries`, `Stores`, `Mocks`, `Swagger`, `Paginación`, `Configuración`, `Entornos`, `CORS` o `Carga de archivos`):
 
@@ -965,6 +967,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 * La limpieza usa `deleteMany`, y no borrar la base entera, para no perder los índices.
 * Los tests de carga arman los archivos en memoria (no hay archivos de prueba en el repositorio) y, después de cada test, borran de `uploads/` solo los archivos que ese test creó, así que no tocan lo que ya hubiera en esas carpetas.
 * Los errores `500` y los casos que MongoDB no produce a pedido se simulan con `mock.method`. Para comprobar qué registra el logger, `tests/logging.test.js` reemplaza sus métodos por espías que anotan con qué mensaje fueron llamados. Después de cada test se restauran los métodos originales.
+* Para comprobar adónde van los logs en cada entorno, `tests/logging.test.js` ejecuta el logger en un proceso aparte, dentro de una carpeta temporal que se borra al terminar, así que no deja archivos en `logs/`.
 
 ### Módulos cubiertos
 
@@ -974,7 +977,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 | `tests/orders.test.js` | `GET` y `POST /api/orders`; `GET` y `DELETE /api/orders/:oid`; `PUT /api/orders/:oid/status`, con los seis estados |
 | `tests/deliveries.test.js` | `GET` y `POST /api/deliveries`; `GET` y `DELETE /api/deliveries/:did`; `PUT /api/deliveries/:did/status`, con los cuatro estados |
 | `tests/mocks.test.js` | `GET /api/mocks/mockingusers`, `GET /api/mocks/mockingorders` y `POST /api/mocks/generateData`: estructura de los datos, cantidades válidas e inválidas y datos guardados en la base |
-| `tests/logging.test.js` | `GET /loggerTest` y lo que registra el logger: errores según su tipo, eventos de pedido, entrega y `generateData`, y cada petición (`http`) |
+| `tests/logging.test.js` | `GET /loggerTest` y lo que registra el logger: errores según su tipo, eventos de pedido, entrega y `generateData`, y cada petición (`http`). También adónde va cada nivel según el entorno: consola, `combined` y `error` |
 | `tests/swagger.test.js` | `GET /api/docs` y la coherencia entre los endpoints documentados y los que cubre la suite |
 | `tests/uploads.test.js` | `POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`: carga exitosa, reemplazo del comprobante, cada error de validación, que no queden archivos sueltos, el borrado de los archivos al eliminar el usuario o el pedido y lo que registra el logger |
 | `tests/errors.test.js` | Ruta inexistente (`ROUTE_NOT_FOUND`), error `11000` de otros campos (`DUPLICATE_KEY`) y error inesperado (`INTERNAL_SERVER_ERROR`) |
@@ -989,7 +992,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 * **Respuestas exitosas:** el status HTTP, `status: "success"` y la estructura del `payload`: las propiedades exactas de cada entidad, el formato de los IDs (24 caracteres hexadecimales) y de las fechas (ISO), los valores calculados (como el `total` de un pedido) y que nunca se devuelva el `password`. En los `GET` por ID se verifica además lo que trae `populate` (cliente, comercio, pedido o repartidor completos).
 * **Errores esperados:** el status HTTP y que el body sea exactamente `{ status, message, code }`, con el mensaje del diccionario de errores. Cubre datos incompletos, IDs inválidos, JSON mal formado, recursos inexistentes, estados inválidos, paginación inválida, cantidades inválidas de los mocks y rutas inexistentes.
 * **Archivos:** que el archivo quede en `uploads/` con el nombre generado y la metadata correcta, que los errores no dejen archivos sueltos, que reemplazar un comprobante borre el anterior y que eliminar un usuario o un pedido borre sus archivos.
-* **Configuración y entornos:** que la aplicación no arranque con variables faltantes o inválidas, que en producción los endpoints internos no existan y que el CORS respete `CLIENT_URL`.
+* **Configuración y entornos:** que la aplicación no arranque con variables faltantes o inválidas, que en producción los endpoints internos no existan, que la consola muestre todos los logs en desarrollo y solo los `fatal` en producción, y que el CORS respete `CLIENT_URL`.
 * **Coherencia con Swagger:** cada respuesta documentada en `src/docs/*.yaml` tiene su test (por ejemplo, un `404` documentado tiene un test que lo provoca y verifica su `code`). Además, `tests/swagger.test.js` compara la lista de endpoints y status documentados con una tabla de lo que cubre la suite: si se documenta algo nuevo y no se agrega su test, falla.
 
 ## Producción y Docker
@@ -1008,7 +1011,7 @@ La API se puede ejecutar en producción de dos maneras: directamente con Node.js
 
 * **Mínimo para producción:** `PORT`, `MONGODB_URI` y `NODE_ENV=production`. `LOG_LEVEL` y `CLIENT_URL` son opcionales (ver [Variables de entorno](#variables-de-entorno)). Aparte de la base de datos, `CLIENT_URL` es la única URL externa que usa la API, y sirve para que solo el frontend indicado pueda hacer peticiones desde el navegador. La API no tiene autenticación, así que no hay variable de JWT.
 * **Validación al iniciar:** si falta una variable obligatoria o tiene un valor inválido, la aplicación no arranca y explica qué falló, sin mostrar el valor de `MONGODB_URI`.
-* **Logs:** en producción la consola muestra desde `info` (sin `debug` ni `http`), salvo que se defina `LOG_LEVEL`. Los errores graves van además a `logs/` (ver [Logging](#logging)).
+* **Logs:** en producción la consola muestra solo los `fatal`, por ejemplo si la API no puede conectarse a la base al arrancar. La actividad va a `logs/combined-<fecha>.log` desde `info` (sin `debug` ni `http`), salvo que se defina `LOG_LEVEL`, y los errores graves van además a `logs/error-<fecha>.log` (ver [Logging](#logging)).
 * **Secretos:** las credenciales viven solo en los archivos reales (`.env`, `.env.production`, `.env.test`), que están en el `.gitignore` y en el `.dockerignore`.
 
 ### Health check
@@ -1113,7 +1116,7 @@ Comandos útiles:
 
 ```bash
 docker compose up --build -d   # en segundo plano
-docker compose logs -f api     # ver los logs de la API
+docker compose exec api sh -c "tail -f logs/combined-*.log"   # ver los logs de la API
 docker compose down            # detiene y borra los contenedores, y conserva los datos
 docker compose down -v         # además borra los volúmenes: la base, los uploads y los logs
 ```
@@ -1168,7 +1171,7 @@ docker run --rm --name shipnow-api --env-file .env.production -p 8080:8080 shipn
 | `-p 8080:8080` | Publica el puerto: `puerto de la máquina:puerto del contenedor` |
 | `shipnow-api` | El nombre de la imagen construida antes |
 
-Si todo está bien, la consola muestra `MongoDB conectado` y `Servidor escuchando en el puerto 8080`. Para dejarlo en segundo plano se agrega `-d`; entonces los logs se ven con `docker logs -f shipnow-api` y se detiene con `docker stop shipnow-api`.
+En producción la consola muestra solo los `fatal`, así que si la API arranca bien la terminal muestra solo las líneas de `npm start`, y si no puede arrancar muestra el motivo. Para comprobar que arrancó se abre `http://localhost:8080/health` (ver [Probar que funciona](#probar-que-funciona)). Para dejarlo en segundo plano se agrega `-d`, y se detiene con `docker stop shipnow-api`.
 
 **Puerto:** la API escucha en el puerto de `PORT` dentro del contenedor (8080) y `-p` lo publica en la máquina. Para usar otro puerto de la máquina se cambia solo el primer número, por ejemplo `-p 3000:8080`, y se entra por `http://localhost:3000`. Si se cambia `PORT` en el archivo, el segundo número de `-p` tiene que ser el mismo. En Swagger, el botón *Try it out* usa `http://localhost:` más el `PORT` del contenedor, así que para probar desde ahí conviene publicar el 8080.
 
@@ -1187,7 +1190,7 @@ Desde la terminal: `curl http://localhost:8080/health`.
 
 #### Logs y archivos cargados
 
-* **Logs:** la consola del contenedor se lee con `docker logs shipnow-api`. Los errores graves (`error` y `fatal`) se guardan además en `/app/logs`, dentro del contenedor.
+* **Logs:** en producción la consola muestra solo los `fatal`, así que `docker logs` muestra el arranque de `npm start` y, si la API no pudo arrancar, el motivo. Los logs están en `/app/logs`, dentro del contenedor (`combined-<fecha>.log` y `error-<fecha>.log`). Se leen con `docker exec shipnow-api sh -c "tail -n 50 logs/combined-*.log"`. Con Compose el comando es `docker compose exec api sh -c "tail -f logs/combined-*.log"`, y además quedan guardados en el volumen `logs`.
 * **Archivos cargados:** se guardan en `/app/uploads`, dentro del contenedor. Con Docker Compose ya están en un volumen. Con `docker run` **se pierden cuando el contenedor se borra**. La base guarda solo la metadata, así que quedaría apuntando a archivos que ya no existen. Con `docker run` se conservan montando un volumen:
 
 ```bash
