@@ -5,8 +5,8 @@ paths:
       description: >
         Herramienta de validación del logger, no es una funcionalidad de negocio.
         Genera un log de cada nivel (debug, http, info, warning, error y fatal) para
-        comprobar qué se muestra en la consola y qué se guarda en logs/error-FECHA.log
-        según NODE_ENV. Está en la raíz del servidor, fuera de /api.
+        comprobar qué se muestra en la consola y qué se guarda en logs/combined-FECHA.log y
+        logs/error-FECHA.log según NODE_ENV y LOG_LEVEL. Está en la raíz del servidor, fuera de /api.
       tags:
         - Logger
       responses:

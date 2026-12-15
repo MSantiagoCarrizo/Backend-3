@@ -166,7 +166,7 @@ components:
 
     Store:
       type: object
-      description: Comercio. Aparece dentro de un pedido cuando se consulta con el comercio completo.
+      description: Comercio. Lo devuelven los endpoints de Stores y aparece dentro de un pedido cuando se consulta con el comercio completo.
       properties:
         _id:
           type: string
@@ -192,6 +192,30 @@ components:
           type: string
           format: date-time
           example: "2026-11-05T13:51:12.000Z"
+
+    HealthResponse:
+      type: object
+      description: Respuesta del health check. No incluye información sensible.
+      properties:
+        status:
+          type: string
+          example: success
+        message:
+          type: string
+          example: API funcionando
+        environment:
+          type: string
+          enum: [development, test, production]
+          example: production
+        uptime:
+          type: integer
+          description: Segundos que lleva activo el proceso
+          example: 125
+        timestamp:
+          type: string
+          format: date-time
+          description: Hora del servidor
+          example: "2026-12-14T15:30:00.000Z"
 
     OrderItem:
       type: object

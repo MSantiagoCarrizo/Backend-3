@@ -1,0 +1,17 @@
+paths:
+  /health:
+    get:
+      summary: Verificar que la API está funcionando
+      description: >
+        Health check: confirma que la API está funcionando e informa el entorno, los segundos que
+        lleva activo el proceso y la hora del servidor. No devuelve información sensible. Está en la
+        raíz del servidor, fuera de /api, y está disponible en todos los entornos, incluido producción.
+      tags:
+        - Health
+      responses:
+        "200":
+          description: La API está funcionando
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'

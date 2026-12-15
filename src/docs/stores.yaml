@@ -1,0 +1,260 @@
+paths:
+  /api/stores:
+    get:
+      summary: Obtener comercios
+      description: >
+        Devuelve los comercios de a una página, ordenados por fecha de alta. Por defecto devuelve
+        la página 1 con 10 comercios.
+      tags:
+        - Stores
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        "200":
+          description: Lista de comercios obtenida correctamente
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - $ref: '#/components/schemas/PaginationResponse'
+                  - type: object
+                    properties:
+                      payload:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Store'
+        "400":
+          $ref: '#/components/responses/InvalidPagination'
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      summary: Crear un comercio
+      description: >
+        Crea un comercio. owner es el ID del usuario dueño del comercio. Si no se envía isActive,
+        el comercio queda activo. Los pedidos se hacen a un comercio existente.
+      tags:
+        - Stores
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - address
+                - owner
+              properties:
+                name:
+                  type: string
+                  example: Pizzería Roma
+                address:
+                  type: string
+                  example: Calle Falsa 123
+                owner:
+                  type: string
+                  description: ID del usuario dueño del comercio
+                  example: 665f4d0a8f9a1b001234abc4
+                isActive:
+                  type: boolean
+                  default: true
+                  example: true
+      responses:
+        "201":
+          description: Comercio creado correctamente
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      payload:
+                        $ref: '#/components/schemas/Store'
+        "400":
+          description: Datos inválidos o JSON mal formado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                datosInvalidos:
+                  summary: Faltan campos obligatorios o el owner no tiene formato de ID
+                  value:
+                    status: error
+                    message: Datos inválidos o faltantes
+                    code: VALIDATION_ERROR
+                jsonInvalido:
+                  summary: El body no es un JSON válido
+                  value:
+                    status: error
+                    message: JSON inválido
+                    code: INVALID_JSON
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/stores/{sid}:
+    get:
+      summary: Obtener un comercio por ID
+      tags:
+        - Stores
+      parameters:
+        - name: sid
+          in: path
+          required: true
+          description: ID del comercio
+          schema:
+            type: string
+            example: 665f4d0a8f9a1b001234abc1
+      responses:
+        "200":
+          description: Comercio obtenido correctamente
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      payload:
+                        $ref: '#/components/schemas/Store'
+        "400":
+          $ref: '#/components/responses/InvalidId'
+        "404":
+          description: Comercio no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Comercio no encontrado
+                code: STORE_NOT_FOUND
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
+    put:
+      summary: Actualizar un comercio
+      description: Actualiza los datos enviados. Todos los campos del body son opcionales.
+      tags:
+        - Stores
+      parameters:
+        - name: sid
+          in: path
+          required: true
+          description: ID del comercio
+          schema:
+            type: string
+            example: 665f4d0a8f9a1b001234abc1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Pizzería Roma Centro
+                address:
+                  type: string
+                  example: Av. Corrientes 1234
+                owner:
+                  type: string
+                  description: ID del usuario dueño del comercio
+                  example: 665f4d0a8f9a1b001234abc4
+                isActive:
+                  type: boolean
+                  example: false
+      responses:
+        "200":
+          description: Comercio actualizado correctamente
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      payload:
+                        $ref: '#/components/schemas/Store'
+        "400":
+          description: ID inválido, datos inválidos o JSON mal formado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                idInvalido:
+                  summary: El ID de la URL o el owner no tienen un formato válido
+                  value:
+                    status: error
+                    message: ID inválido
+                    code: INVALID_ID
+                datosInvalidos:
+                  summary: Algún dato no es válido, por ejemplo un name vacío
+                  value:
+                    status: error
+                    message: Datos inválidos o faltantes
+                    code: VALIDATION_ERROR
+                jsonInvalido:
+                  summary: El body no es un JSON válido
+                  value:
+                    status: error
+                    message: JSON inválido
+                    code: INVALID_JSON
+        "404":
+          description: Comercio no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Comercio no encontrado
+                code: STORE_NOT_FOUND
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      summary: Eliminar un comercio
+      description: Elimina el comercio y devuelve sus datos.
+      tags:
+        - Stores
+      parameters:
+        - name: sid
+          in: path
+          required: true
+          description: ID del comercio
+          schema:
+            type: string
+            example: 665f4d0a8f9a1b001234abc1
+      responses:
+        "200":
+          description: Comercio eliminado correctamente
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      payload:
+                        $ref: '#/components/schemas/Store'
+        "400":
+          $ref: '#/components/responses/InvalidId'
+        "404":
+          description: Comercio no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Comercio no encontrado
+                code: STORE_NOT_FOUND
+        "500":
+          $ref: '#/components/responses/InternalServerError'

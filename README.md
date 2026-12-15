@@ -2,7 +2,7 @@
 
 API REST para la gestión de logística y envíos. Permite administrar usuarios, comercios, pedidos y entregas, y está construida con Node.js, Express y MongoDB (Mongoose).
 
-El proyecto está organizado en una arquitectura por capas (Controller → Service → Repository), valida su configuración de entorno al arrancar y maneja todos los errores en una capa común, con respuestas uniformes, y registra lo que ocurre con un logger centralizado (Winston). Los endpoints principales están documentados con Swagger (OpenAPI), con documentación interactiva en `/api/docs`. Cuenta con una suite de tests funcionales (Mocha, Chai y Supertest) que se ejecuta con `npm test`. También permite cargar archivos (documentos de usuario y comprobantes de pedido) con Multer, guardándolos en disco y dejando solo su metadata en la base. Los listados están paginados y la API está preparada para producción: tiene un health check, apaga las herramientas de desarrollo en ese entorno y se puede ejecutar en un contenedor Docker, como se explica en [Producción y Docker](#producción-y-docker).
+El proyecto está organizado en una arquitectura por capas (Controller → Service → Repository), valida su configuración de entorno al arrancar y maneja todos los errores en una capa común, con respuestas uniformes, y registra lo que ocurre con un logger centralizado (Winston). Todos los endpoints están documentados con Swagger (OpenAPI), con documentación interactiva en `/api/docs`. Cuenta con una suite de tests funcionales (Mocha, Chai y Supertest) que se ejecuta con `npm test`. También permite cargar archivos (documentos de usuario y comprobantes de pedido) con Multer, guardándolos en disco y dejando solo su metadata en la base. Los listados están paginados y la API está preparada para producción: tiene un health check, apaga las herramientas de desarrollo en ese entorno y se puede ejecutar en un contenedor Docker, como se explica en [Producción y Docker](#producción-y-docker).
 
 ## Tecnologías
 
@@ -130,10 +130,12 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   │   ├── swagger.config.js     Configuración de Swagger: info, servidor local, tags y versión para producción
 │   │   ├── schemas.yaml          Schemas y respuestas reutilizables
 │   │   ├── users.yaml
+│   │   ├── stores.yaml
 │   │   ├── orders.yaml
 │   │   ├── deliveries.yaml
 │   │   ├── mocks.yaml
-│   │   └── logger.yaml
+│   │   ├── logger.yaml
+│   │   └── health.yaml
 │   ├── middlewares/
 │   │   ├── errorHandler.js       Middleware global: único lugar que responde los errores
 │   │   ├── notFoundHandler.js    Convierte las rutas inexistentes en un error 404
@@ -179,7 +181,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
     ├── users.test.js             Usuarios
     ├── orders.test.js            Pedidos y sus estados
     ├── deliveries.test.js        Entregas y sus estados
-    ├── stores.test.js            Listado de comercios y comercio inexistente
+    ├── stores.test.js            Alta, consulta, modificación y baja de comercios
     ├── mocks.test.js             Mocks y generateData
     ├── swagger.test.js           Ruta de Swagger y coherencia con la documentación
     ├── logging.test.js           Logs de errores, eventos, peticiones, /loggerTest y destinos por entorno
@@ -279,7 +281,7 @@ Todos los modelos incluyen `createdAt` y `updatedAt`.
 
 ## Endpoints
 
-La URL base en local es `http://localhost:8080`. Los endpoints se pueden probar con Thunder Client, Postman o herramientas similares. Los principales también están documentados en Swagger, desde donde se pueden probar (ver [Documentación con Swagger](#documentación-con-swagger)). Los dos que cargan archivos (`POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`) usan `multipart/form-data` y se explican en [Carga de archivos](#carga-de-archivos).
+La URL base en local es `http://localhost:8080`. Los endpoints se pueden probar con Thunder Client, Postman o herramientas similares. Todos están documentados también en Swagger, desde donde se pueden probar (ver [Documentación con Swagger](#documentación-con-swagger)). Los dos que cargan archivos (`POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`) usan `multipart/form-data` y se explican en [Carga de archivos](#carga-de-archivos).
 
 ### General
 
@@ -837,17 +839,19 @@ La API está documentada con OpenAPI 3.0 y se puede consultar y probar desde el 
 
 ### Qué está documentado
 
-La documentación está agrupada en cinco tags, y cada uno tiene su archivo en `src/docs/`:
+La documentación está agrupada en siete tags, y cada uno tiene su archivo en `src/docs/`:
 
 | Tag | Endpoints | Archivo |
 | --- | --- | --- |
 | Users | `/api/users`, `/api/users/{uid}`, `/api/users/{uid}/documents` | `users.yaml` |
+| Stores | `/api/stores`, `/api/stores/{sid}` | `stores.yaml` |
 | Orders | `/api/orders`, `/api/orders/{oid}`, `/api/orders/{oid}/status`, `/api/orders/{oid}/proof` | `orders.yaml` |
 | Deliveries | `/api/deliveries`, `/api/deliveries/{did}`, `/api/deliveries/{did}/status` | `deliveries.yaml` |
 | Mocks | `/api/mocks/mockingusers`, `/api/mocks/mockingorders`, `/api/mocks/generateData` | `mocks.yaml` |
 | Logger | `/loggerTest` | `logger.yaml` |
+| Health | `/health` | `health.yaml` |
 
-`/loggerTest` es una herramienta de validación del logger, no una funcionalidad de negocio, y está en la raíz del servidor, fuera de `/api`. Los endpoints de Mocks son herramientas de desarrollo. No están documentados `/api/stores` ni `/health`, que sí figuran en [Endpoints](#endpoints). En producción Swagger sigue disponible, pero sin los tags Mocks y Logger, porque esos endpoints no existen en ese entorno.
+`/loggerTest` es una herramienta de validación del logger, no una funcionalidad de negocio, y está en la raíz del servidor, fuera de `/api`. Los endpoints de Mocks son herramientas de desarrollo. `/health` también está en la raíz y es el único que no devuelve `payload`: su respuesta se describe en el schema `HealthResponse`. En producción Swagger sigue disponible, con Health incluido, pero sin los tags Mocks y Logger, porque esos endpoints no existen en ese entorno.
 
 De cada endpoint se documenta el método y la ruta, una descripción, los parámetros (de ruta o de query), el body esperado, la respuesta exitosa y los errores posibles, con el `code` real de cada uno. Cuando un mismo status puede corresponder a varios errores, se elige cada uno en un desplegable. Por ejemplo, el 400 de `PUT /api/orders/{oid}/status` puede ser `INVALID_ORDER_STATUS`, `INVALID_ID` o `INVALID_JSON`. La API no tiene autenticación, por eso no hay respuestas 401 ni 403.
 
@@ -856,10 +860,11 @@ Los schemas reutilizables están en `src/docs/schemas.yaml`:
 | Schema | Qué describe |
 | --- | --- |
 | `User`, `Order`, `OrderItem`, `Delivery` | Las entidades principales |
-| `Store` | El comercio, que aparece dentro de un pedido cuando se consulta con sus datos completos |
+| `Store` | El comercio, que devuelven los endpoints de Stores y que aparece dentro de un pedido cuando se consulta con sus datos completos |
 | `Document` | La metadata de un archivo cargado, que usan `User.documents` y `Order.proof` |
 | `SuccessResponse` | La base de toda respuesta exitosa, `{ status: "success" }`, a la que cada endpoint le suma su `payload` |
 | `PaginationResponse` | Los datos de paginación (`page`, `limit`, `total` y `totalPages`) que acompañan al `payload` de los listados |
+| `HealthResponse` | La respuesta del health check: `status`, `message`, `environment`, `uptime` y `timestamp` |
 | `ErrorResponse` | La respuesta de error, `{ status, message, code }`, con los códigos de [Manejo de errores](#manejo-de-errores) |
 
 También define cinco respuestas reutilizables: `InvalidId` (400, ID con formato inválido), `InvalidPagination` (400, `page` o `limit` inválidos), `InternalServerError` (500), `FileTooLarge` (413, archivo demasiado grande) y `UploadServerError` (500 de los endpoints de carga: error inesperado o `UPLOAD_ERROR`), y dos parámetros reutilizables, `Page` y `Limit`, que usan los listados.
@@ -878,7 +883,7 @@ Los dos endpoints de carga se documentan como `multipart/form-data`: indican el 
 En cada endpoint, tocar **Try it out**, completar los datos y tocar **Execute**. Algunas aclaraciones:
 
 * Los IDs de los ejemplos (como `665f4d0a8f9a1b001234abce`) pueden ser ficticios. Si un ID no existe en la base, hay que reemplazarlo por uno real, que se obtiene con los `GET` de cada módulo.
-* Para crear un pedido hacen falta un usuario y un comercio existentes. Los comercios no están en Swagger: se crean y se consultan con `/api/stores` desde Thunder Client o similar.
+* Para crear un pedido hacen falta un usuario y un comercio existentes. El comercio se crea con `POST /api/stores`, usando como `owner` el ID de un usuario.
 * Para crear una entrega hacen falta un pedido y un usuario con `role: "driver"`, que se puede crear con `POST /api/users` o con `generateData`.
 * En los `GET` de Mocks, Swagger UI solo deja enviar `qty` si es un número entero, así que `abc` o `2.5` no se pueden probar desde ahí y se prueban con Thunder Client. En cambio `0`, `-5` y `5000` sí, y devuelven `INVALID_MOCK_AMOUNT` y `MOCK_AMOUNT_TOO_LARGE`.
 * `POST /api/mocks/generateData` guarda datos de prueba en la base. Los `GET` de Mocks no guardan nada.
@@ -923,7 +928,7 @@ cp .env.test.example .env.test
 npm test
 ```
 
-Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (247 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
+Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (267 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
 
 Para correr solo un recurso se filtra por el nombre de su `describe` (`Users`, `Orders`, `Deliveries`, `Stores`, `Mocks`, `Swagger`, `Paginación`, `Configuración`, `Entornos`, `CORS` o `Carga de archivos`):
 
@@ -981,7 +986,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 | `tests/swagger.test.js` | `GET /api/docs` y la coherencia entre los endpoints documentados y los que cubre la suite |
 | `tests/uploads.test.js` | `POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`: carga exitosa, reemplazo del comprobante, cada error de validación, que no queden archivos sueltos, el borrado de los archivos al eliminar el usuario o el pedido y lo que registra el logger |
 | `tests/errors.test.js` | Ruta inexistente (`ROUTE_NOT_FOUND`), error `11000` de otros campos (`DUPLICATE_KEY`) y error inesperado (`INTERNAL_SERVER_ERROR`) |
-| `tests/stores.test.js` | `GET /api/stores` (con comercios, sin comercios y con un error `500`) y `GET /api/stores/:sid` con un comercio que no existe. Stores no está en Swagger: el resto de sus endpoints se usa como dato de apoyo para crear pedidos |
+| `tests/stores.test.js` | `GET` y `POST /api/stores`; `GET`, `PUT` y `DELETE /api/stores/:sid`: cada respuesta documentada en Swagger, incluidos los errores |
 | `tests/pagination.test.js` | La paginación de los cuatro listados: valores por defecto, `page` y `limit`, el límite máximo, la última página, una página fuera de rango, el orden estable al recorrer todas las páginas, la colección vacía y los valores inválidos (`INVALID_PAGINATION`) |
 | `tests/configuracion.test.js` | La validación de las variables de entorno (`loadConfig`): las obligatorias, `NODE_ENV`, `PORT`, `LOG_LEVEL` y `CLIENT_URL`, y que los mensajes de error no muestren la URI de la base |
 | `tests/produccion.test.js` | Los entornos: en producción los mocks y `/loggerTest` responden `ROUTE_NOT_FOUND` y Swagger no los documenta; fuera de producción están disponibles. También cubre el CORS con y sin `CLIENT_URL` |
@@ -1016,7 +1021,7 @@ La API se puede ejecutar en producción de dos maneras: directamente con Node.js
 
 ### Health check
 
-`GET /health` sirve para comprobar que la API está viva, por ejemplo después de un despliegue:
+`GET /health` sirve para comprobar que la API está viva, por ejemplo después de un despliegue. Está documentado en Swagger, en el tag Health:
 
 ```json
 {

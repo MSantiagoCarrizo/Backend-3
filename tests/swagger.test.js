@@ -9,6 +9,11 @@ const DOCUMENTED_RESPONSES = {
     'PUT /api/users/{uid}': ['200', '400', '404', '409', '500'],
     'DELETE /api/users/{uid}': ['200', '400', '404', '500'],
     'POST /api/users/{uid}/documents': ['201', '400', '404', '413', '500'],
+    'GET /api/stores': ['200', '400', '500'],
+    'POST /api/stores': ['201', '400', '500'],
+    'GET /api/stores/{sid}': ['200', '400', '404', '500'],
+    'PUT /api/stores/{sid}': ['200', '400', '404', '500'],
+    'DELETE /api/stores/{sid}': ['200', '400', '404', '500'],
     'GET /api/orders': ['200', '400', '500'],
     'POST /api/orders': ['201', '400', '404', '500'],
     'GET /api/orders/{oid}': ['200', '400', '404', '500'],
@@ -24,6 +29,7 @@ const DOCUMENTED_RESPONSES = {
     'GET /api/mocks/mockingorders': ['200', '400'],
     'POST /api/mocks/generateData': ['201', '400', '500'],
     'GET /loggerTest': ['200'],
+    'GET /health': ['200'],
 };
 
 describe('Swagger', () => {

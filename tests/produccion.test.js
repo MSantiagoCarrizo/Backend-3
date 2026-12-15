@@ -45,7 +45,9 @@ describe('Entornos', () => {
             const res = await production.get('/api/docs/swagger-ui-init.js');
 
             expect(res.text).to.include('"/api/users"');
+            expect(res.text).to.include('"/api/stores"');
             expect(res.text).to.include('"/api/orders"');
+            expect(res.text).to.include('"/health"');
             expect(res.text).to.not.include('/api/mocks');
             expect(res.text).to.not.include('/loggerTest');
             expect(res.text).to.not.include('"Mocks"');
