@@ -125,6 +125,8 @@ paths:
                     status: error
                     message: Repartidor no encontrado
                     code: DRIVER_NOT_FOUND
+        "413":
+          $ref: '#/components/responses/PayloadTooLarge'
         "500":
           $ref: '#/components/responses/InternalServerError'
 
@@ -286,5 +288,7 @@ paths:
                 status: error
                 message: Entrega no encontrada
                 code: DELIVERY_NOT_FOUND
+        "413":
+          $ref: '#/components/responses/PayloadTooLarge'
         "500":
           $ref: '#/components/responses/InternalServerError'

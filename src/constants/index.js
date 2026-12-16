@@ -54,6 +54,8 @@ export const ALLOWED_FILE_TYPES = Object.freeze({
 
 export const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
+export const MAX_JSON_SIZE = 100 * 1024;
+
 export const NODE_ENVIRONMENTS = Object.freeze({
   DEVELOPMENT: 'development',
   TEST: 'test',

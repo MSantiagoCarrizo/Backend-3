@@ -185,7 +185,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
     ├── mocks.test.js             Mocks y generateData
     ├── swagger.test.js           Ruta de Swagger y coherencia con la documentación
     ├── logging.test.js           Logs de errores, eventos, peticiones, /loggerTest y destinos por entorno
-    ├── errors.test.js            Ruta inexistente, error 11000 y error inesperado
+    ├── errors.test.js            Ruta inexistente, error 11000, body demasiado grande y error inesperado
     ├── uploads.test.js           Carga de archivos: documentos de usuario y comprobantes de pedido
     ├── pagination.test.js        Paginación de los cuatro listados
     ├── configuracion.test.js     Validación de las variables de entorno
@@ -216,7 +216,7 @@ Con esta separación, si cambia una regla, como el cálculo del total, se toca s
 
 ## Constantes del dominio
 
-Los valores fijos del negocio están centralizados en `src/constants/index.js` como objetos congelados con `Object.freeze` (más dos límites numéricos, `MOCK_MAX_QUANTITY` y `MAX_FILE_SIZE`). Los modelos y los services los usan en lugar de escribir strings sueltos.
+Los valores fijos del negocio están centralizados en `src/constants/index.js` como objetos congelados con `Object.freeze` (más tres límites numéricos, `MOCK_MAX_QUANTITY`, `MAX_FILE_SIZE` y `MAX_JSON_SIZE`). Los modelos y los services los usan en lugar de escribir strings sueltos.
 
 | Constante | Valores |
 | --- | --- |
@@ -230,6 +230,7 @@ Los valores fijos del negocio están centralizados en `src/constants/index.js` c
 | `UPLOAD_FOLDERS` | `uploads/documents` (documentos de usuario) y `uploads/proofs` (comprobantes de pedido) |
 | `ALLOWED_FILE_TYPES` | Tipos de archivo permitidos, con la extensión con la que se guardan: `application/pdf` (`.pdf`), `image/jpeg` (`.jpg`), `image/png` (`.png`) y `image/webp` (`.webp`) |
 | `MAX_FILE_SIZE` | `5 * 1024 * 1024`: tamaño máximo de un archivo, en bytes (5 MB) |
+| `MAX_JSON_SIZE` | `100 * 1024`: tamaño máximo del body JSON de una petición, en bytes (100 KB) |
 | `NODE_ENVIRONMENTS` | `development`, `test`, `production` |
 | `LOG_LEVELS` | `fatal`, `error`, `warning`, `info`, `http`, `debug`, con su número en Winston (0 a 5) |
 | `PAGINATION` | `DEFAULT_PAGE` (1), `DEFAULT_LIMIT` (10) y `MAX_LIMIT` (100) |
@@ -615,6 +616,7 @@ El `errorHandler` también traduce los errores que no son nuestros, para que res
 | Mongoose rechaza un dato (`ValidationError`) | `VALIDATION_ERROR` |
 | Valor repetido en un campo único (error `11000` de Mongo) | `EMAIL_ALREADY_EXISTS` si el campo repetido es `email`, `DUPLICATE_KEY` si es cualquier otro |
 | JSON mal formado en el body | `INVALID_JSON` |
+| Body JSON de más de 100 KB (`entity.too.large`, de `express.json`) | `PAYLOAD_TOO_LARGE` |
 | Cualquier error inesperado | `INTERNAL_SERVER_ERROR` |
 
 Los errores inesperados se registran completos en el log (ver [Logging](#logging)), pero al cliente solo le llega el mensaje genérico, para no exponer detalles internos.
@@ -654,6 +656,7 @@ Para saber qué campo se repitió, el `errorHandler` lee `error.keyPattern` y lo
 | `INVALID_DOCUMENT_TYPE` | 400 | Tipo de documento inválido | El `type` enviado no es `user_document` ni `driver_license` |
 | `UPLOAD_ERROR` | 500 | Error al guardar el archivo | Multer no puede procesar o guardar el archivo, por ejemplo con un form-data cortado |
 | `INVALID_PAGINATION` | 400 | Paginación inválida: page y limit deben ser enteros positivos y limit no puede superar 100 | `page` o `limit` no son enteros positivos, o `limit` supera 100 |
+| `PAYLOAD_TOO_LARGE` | 413 | El body JSON supera el máximo de 100 KB | El body JSON pesa más que `MAX_JSON_SIZE`. Los archivos tienen su propio límite (`FILE_TOO_LARGE`) |
 
 ### Códigos de estado HTTP
 
@@ -664,7 +667,7 @@ Para saber qué campo se repitió, el `errorHandler` lee `error.keyPattern` y lo
 | 400 | Datos inválidos, faltan campos obligatorios, el ID tiene un formato incorrecto, los parámetros de paginación no son válidos, una cantidad de los mocks no es válida o el archivo cargado no es válido (falta, tipo no permitido o campo incorrecto) |
 | 404 | El recurso solicitado no existe, o la ruta no existe |
 | 409 | El email ya está registrado, o se repite el valor de otro campo único |
-| 413 | El archivo cargado supera el tamaño máximo |
+| 413 | El archivo cargado o el body JSON superan su tamaño máximo |
 | 500 | Error inesperado, falla de MongoDB al generar datos de prueba o falla al guardar un archivo |
 
 ### Cómo probar los casos inválidos
@@ -723,6 +726,12 @@ Casos de la paginación:
 | `GET /api/orders?limit=101` | `400`, `INVALID_PAGINATION` |
 | `GET /api/stores?limit=abc` (también `0` o `-5`) | `400`, `INVALID_PAGINATION` |
 | `GET /api/deliveries?page=1&page=2` (el parámetro repetido) | `400`, `INVALID_PAGINATION` |
+
+Caso del tamaño del body:
+
+| Request | Resultado esperado |
+| --- | --- |
+| `POST /api/users` (o cualquier endpoint que recibe JSON) con un body de más de 100 KB | `413`, `PAYLOAD_TOO_LARGE` |
 
 Todos estos casos están automatizados en la suite de tests, como se explica en [Testing](#testing).
 
@@ -867,7 +876,7 @@ Los schemas reutilizables están en `src/docs/schemas.yaml`:
 | `HealthResponse` | La respuesta del health check: `status`, `message`, `environment`, `uptime` y `timestamp` |
 | `ErrorResponse` | La respuesta de error, `{ status, message, code }`, con los códigos de [Manejo de errores](#manejo-de-errores) |
 
-También define cinco respuestas reutilizables: `InvalidId` (400, ID con formato inválido), `InvalidPagination` (400, `page` o `limit` inválidos), `InternalServerError` (500), `FileTooLarge` (413, archivo demasiado grande) y `UploadServerError` (500 de los endpoints de carga: error inesperado o `UPLOAD_ERROR`), y dos parámetros reutilizables, `Page` y `Limit`, que usan los listados.
+También define seis respuestas reutilizables: `InvalidId` (400, ID con formato inválido), `InvalidPagination` (400, `page` o `limit` inválidos), `InternalServerError` (500), `FileTooLarge` (413, archivo demasiado grande), `PayloadTooLarge` (413, body JSON de más de 100 KB, en todos los endpoints que reciben JSON) y `UploadServerError` (500 de los endpoints de carga: error inesperado o `UPLOAD_ERROR`), y dos parámetros reutilizables, `Page` y `Limit`, que usan los listados.
 
 Los dos endpoints de carga se documentan como `multipart/form-data`: indican el campo del archivo (`document` o `proof`), el campo extra `type` y sus valores permitidos, el formato y el tamaño máximo, la respuesta exitosa y cada error posible.
 
@@ -928,7 +937,7 @@ cp .env.test.example .env.test
 npm test
 ```
 
-Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (267 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
+Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (277 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
 
 Para correr solo un recurso se filtra por el nombre de su `describe` (`Users`, `Orders`, `Deliveries`, `Stores`, `Mocks`, `Swagger`, `Paginación`, `Configuración`, `Entornos`, `CORS` o `Carga de archivos`):
 
@@ -985,7 +994,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 | `tests/logging.test.js` | `GET /loggerTest` y lo que registra el logger: errores según su tipo, eventos de pedido, entrega y `generateData`, y cada petición (`http`). También adónde va cada nivel según el entorno: consola, `combined` y `error` |
 | `tests/swagger.test.js` | `GET /api/docs` y la coherencia entre los endpoints documentados y los que cubre la suite |
 | `tests/uploads.test.js` | `POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`: carga exitosa, reemplazo del comprobante, cada error de validación, que no queden archivos sueltos, el borrado de los archivos al eliminar el usuario o el pedido y lo que registra el logger |
-| `tests/errors.test.js` | Ruta inexistente (`ROUTE_NOT_FOUND`), error `11000` de otros campos (`DUPLICATE_KEY`) y error inesperado (`INTERNAL_SERVER_ERROR`) |
+| `tests/errors.test.js` | Ruta inexistente (`ROUTE_NOT_FOUND`), error `11000` de otros campos (`DUPLICATE_KEY`), body JSON de más de 100 KB en cada endpoint que recibe JSON (`PAYLOAD_TOO_LARGE`) y error inesperado (`INTERNAL_SERVER_ERROR`) |
 | `tests/stores.test.js` | `GET` y `POST /api/stores`; `GET`, `PUT` y `DELETE /api/stores/:sid`: cada respuesta documentada en Swagger, incluidos los errores |
 | `tests/pagination.test.js` | La paginación de los cuatro listados: valores por defecto, `page` y `limit`, el límite máximo, la última página, una página fuera de rango, el orden estable al recorrer todas las páginas, la colección vacía y los valores inválidos (`INVALID_PAGINATION`) |
 | `tests/configuracion.test.js` | La validación de las variables de entorno (`loadConfig`): las obligatorias, `NODE_ENV`, `PORT`, `LOG_LEVEL` y `CLIENT_URL`, y que los mensajes de error no muestren la URI de la base |
@@ -995,7 +1004,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 ### Qué verifica cada test
 
 * **Respuestas exitosas:** el status HTTP, `status: "success"` y la estructura del `payload`: las propiedades exactas de cada entidad, el formato de los IDs (24 caracteres hexadecimales) y de las fechas (ISO), los valores calculados (como el `total` de un pedido) y que nunca se devuelva el `password`. En los `GET` por ID se verifica además lo que trae `populate` (cliente, comercio, pedido o repartidor completos).
-* **Errores esperados:** el status HTTP y que el body sea exactamente `{ status, message, code }`, con el mensaje del diccionario de errores. Cubre datos incompletos, IDs inválidos, JSON mal formado, recursos inexistentes, estados inválidos, paginación inválida, cantidades inválidas de los mocks y rutas inexistentes.
+* **Errores esperados:** el status HTTP y que el body sea exactamente `{ status, message, code }`, con el mensaje del diccionario de errores. Cubre datos incompletos, IDs inválidos, JSON mal formado, recursos inexistentes, estados inválidos, paginación inválida, bodies demasiado grandes, cantidades inválidas de los mocks y rutas inexistentes.
 * **Archivos:** que el archivo quede en `uploads/` con el nombre generado y la metadata correcta, que los errores no dejen archivos sueltos, que reemplazar un comprobante borre el anterior y que eliminar un usuario o un pedido borre sus archivos.
 * **Configuración y entornos:** que la aplicación no arranque con variables faltantes o inválidas, que en producción los endpoints internos no existan, que la consola muestre todos los logs en desarrollo y solo los `fatal` en producción, y que el CORS respete `CLIENT_URL`.
 * **Coherencia con Swagger:** cada respuesta documentada en `src/docs/*.yaml` tiene su test (por ejemplo, un `404` documentado tiene un test que lo provoca y verifica su `code`). Además, `tests/swagger.test.js` compara la lista de endpoints y status documentados con una tabla de lo que cubre la suite: si se documenta algo nuevo y no se agrega su test, falla.
@@ -1017,6 +1026,7 @@ La API se puede ejecutar en producción de dos maneras: directamente con Node.js
 * **Mínimo para producción:** `PORT`, `MONGODB_URI` y `NODE_ENV=production`. `LOG_LEVEL` y `CLIENT_URL` son opcionales (ver [Variables de entorno](#variables-de-entorno)). Aparte de la base de datos, `CLIENT_URL` es la única URL externa que usa la API, y sirve para que solo el frontend indicado pueda hacer peticiones desde el navegador. La API no tiene autenticación, así que no hay variable de JWT.
 * **Validación al iniciar:** si falta una variable obligatoria o tiene un valor inválido, la aplicación no arranca y explica qué falló, sin mostrar el valor de `MONGODB_URI`.
 * **Logs:** en producción la consola muestra solo los `fatal`, por ejemplo si la API no puede conectarse a la base al arrancar. La actividad va a `logs/combined-<fecha>.log` desde `info` (sin `debug` ni `http`), salvo que se defina `LOG_LEVEL`, y los errores graves van además a `logs/error-<fecha>.log` (ver [Logging](#logging)).
+* **Límites:** el body JSON de una petición acepta hasta 100 KB (`MAX_JSON_SIZE`; si se supera responde `413` con `PAYLOAD_TOO_LARGE`), cada archivo hasta 5 MB y cada página de un listado hasta 100 elementos. Así ninguna petición ni respuesta queda sin un tamaño máximo.
 * **Secretos:** las credenciales viven solo en los archivos reales (`.env`, `.env.production`, `.env.test`), que están en el `.gitignore` y en el `.dockerignore`.
 
 ### Health check

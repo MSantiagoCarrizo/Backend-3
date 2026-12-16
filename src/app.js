@@ -12,7 +12,7 @@ import { requestLogger } from "./middlewares/requestLogger.js";
 import swaggerUi from "swagger-ui-express";
 import { getSwaggerSpecs } from "./docs/swagger.config.js";
 import { config } from "./config/index.js";
-import { NODE_ENVIRONMENTS } from "./constants/index.js";
+import { NODE_ENVIRONMENTS, MAX_JSON_SIZE } from "./constants/index.js";
 
 export const createApp = ({ nodeEnv, clientUrl }) => {
   const isProduction = nodeEnv === NODE_ENVIRONMENTS.PRODUCTION;
@@ -20,7 +20,7 @@ export const createApp = ({ nodeEnv, clientUrl }) => {
 
   app.use(cors({ origin: clientUrl || "*" }));
   app.use(requestLogger);
-  app.use(express.json());
+  app.use(express.json({ limit: MAX_JSON_SIZE }));
 
   app.get("/health", (req, res) => {
     res.json({

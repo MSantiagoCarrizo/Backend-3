@@ -106,6 +106,8 @@ paths:
                 status: error
                 message: El email ya está registrado
                 code: EMAIL_ALREADY_EXISTS
+        "413":
+          $ref: '#/components/responses/PayloadTooLarge'
         "500":
           $ref: '#/components/responses/InternalServerError'
 
@@ -243,6 +245,8 @@ paths:
                 status: error
                 message: El email ya está registrado
                 code: EMAIL_ALREADY_EXISTS
+        "413":
+          $ref: '#/components/responses/PayloadTooLarge'
         "500":
           $ref: '#/components/responses/InternalServerError'
 

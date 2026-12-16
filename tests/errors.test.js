@@ -1,7 +1,9 @@
 import { mock } from 'node:test';
 import { expect } from 'chai';
-import { api, assertError } from './helpers.js';
+import { api, assertError, validUser, NON_EXISTENT_ID } from './helpers.js';
+import { clearDatabase } from './setup.js';
 import { userRepository } from '../src/repositories/user.repository.js';
+import { MAX_JSON_SIZE } from '../src/constants/index.js';
 
 describe('Ruta inexistente', () => {
     it('GET /api/nada responde ROUTE_NOT_FOUND', async () => {
@@ -44,5 +46,37 @@ describe('Error inesperado', () => {
 
         assertError(res, 500, 'INTERNAL_SERVER_ERROR');
         expect(JSON.stringify(res.body)).to.not.include('detalle interno');
+    });
+});
+
+describe('Body JSON demasiado grande', () => {
+    const BIG_BODY = JSON.stringify({ firstName: 'a'.repeat(MAX_JSON_SIZE) });
+
+    const JSON_ENDPOINTS = [
+        ['post', '/api/users'],
+        ['put', `/api/users/${NON_EXISTENT_ID}`],
+        ['post', '/api/stores'],
+        ['put', `/api/stores/${NON_EXISTENT_ID}`],
+        ['post', '/api/orders'],
+        ['put', `/api/orders/${NON_EXISTENT_ID}/status`],
+        ['post', '/api/deliveries'],
+        ['put', `/api/deliveries/${NON_EXISTENT_ID}/status`],
+        ['post', '/api/mocks/generateData'],
+    ];
+
+    beforeEach(clearDatabase);
+
+    JSON_ENDPOINTS.forEach(([method, path]) => {
+        it(`${method.toUpperCase()} ${path} con más de 100 KB responde PAYLOAD_TOO_LARGE`, async () => {
+            const res = await api[method](path).set('Content-Type', 'application/json').send(BIG_BODY);
+
+            assertError(res, 413, 'PAYLOAD_TOO_LARGE');
+        });
+    });
+
+    it('un body por debajo del límite se procesa normalmente', async () => {
+        const res = await api.post('/api/users').send(validUser({ firstName: 'a'.repeat(MAX_JSON_SIZE - 1024) }));
+
+        expect(res.status).to.equal(201);
     });
 });

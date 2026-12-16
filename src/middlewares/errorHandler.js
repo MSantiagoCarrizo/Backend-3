@@ -34,6 +34,8 @@ export const errorHandler = (error, req, res, next) => {
     handledError = getDuplicateKeyError(error);
   } else if (error.type === 'entity.parse.failed') {
     handledError = createError(ERROR_CODES.INVALID_JSON);
+  } else if (error.type === 'entity.too.large') {
+    handledError = createError(ERROR_CODES.PAYLOAD_TOO_LARGE);
   } else if (!isDomainError(error)) {
     handledError = createError(ERROR_CODES.INTERNAL_SERVER_ERROR);
   }
