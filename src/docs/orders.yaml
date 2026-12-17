@@ -218,6 +218,50 @@ paths:
         "500":
           $ref: '#/components/responses/InternalServerError'
 
+  /api/orders/{oid}/tracking:
+    get:
+      summary: Seguimiento de un pedido
+      description: >
+        Devuelve el estado del pedido y el de su entrega más reciente, con el nombre del repartidor
+        asignado. Si el pedido todavía no tiene una entrega, delivery es null. No incluye datos
+        personales del cliente ni del repartidor, salvo su nombre.
+      tags:
+        - Orders
+      parameters:
+        - name: oid
+          in: path
+          required: true
+          description: ID del pedido
+          schema:
+            type: string
+            example: 665f4d0a8f9a1b001234abcd
+      responses:
+        "200":
+          description: Seguimiento obtenido correctamente
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      payload:
+                        $ref: '#/components/schemas/Tracking'
+        "400":
+          $ref: '#/components/responses/InvalidId'
+        "404":
+          description: Pedido no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Pedido no encontrado
+                code: ORDER_NOT_FOUND
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
   /api/orders/{oid}/status:
     put:
       summary: Actualizar el estado de un pedido

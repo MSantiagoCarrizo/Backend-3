@@ -179,7 +179,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   ├── setup.js                  Entorno de testing: carga .env.test, conecta a la base de testing y la limpia
 │   ├── helpers.js                Cliente HTTP (supertest), datos de prueba y verificaciones compartidas
 │   ├── users.test.js             Usuarios
-│   ├── orders.test.js            Pedidos y sus estados
+│   ├── orders.test.js            Pedidos, sus estados y el tracking
 │   ├── deliveries.test.js        Entregas y sus estados
 │   ├── stores.test.js            Alta, consulta, modificación y baja de comercios
 │   ├── mocks.test.js             Mocks y generateData
@@ -383,6 +383,7 @@ Ejemplo de body para crear un comercio:
 | --- | --- | --- |
 | GET | `/api/orders` | Lista los pedidos, paginados, con el cliente (sin password) y el comercio |
 | GET | `/api/orders/:oid` | Obtiene un pedido |
+| GET | `/api/orders/:oid/tracking` | Seguimiento del pedido: su estado y el de su entrega más reciente |
 | POST | `/api/orders` | Crea un pedido |
 | PUT | `/api/orders/:oid/status` | Actualiza el estado de un pedido |
 | DELETE | `/api/orders/:oid` | Elimina un pedido |
@@ -419,6 +420,37 @@ Ejemplo de body para actualizar el estado:
 ```
 
 Al actualizar el estado, el Service comprueba que sea uno de `ORDER_STATUS`; si no, responde con el error `INVALID_ORDER_STATUS`.
+
+#### Tracking
+
+`GET /api/orders/:oid/tracking` sirve para seguir un envío: devuelve el estado del pedido y el de su entrega más reciente, con el nombre del repartidor. Si el pedido todavía no tiene una entrega, `delivery` es `null`. No incluye datos personales del cliente ni del repartidor, salvo su nombre.
+
+```json
+{
+  "status": "success",
+  "payload": {
+    "order": {
+      "_id": "665f4d0a8f9a1b001234abcd",
+      "status": "in_transit",
+      "priority": "normal",
+      "deliveryAddress": "Calle 456",
+      "createdAt": "2026-12-17T13:00:00.000Z",
+      "updatedAt": "2026-12-17T13:40:00.000Z"
+    },
+    "delivery": {
+      "_id": "665f4d0a8f9a1b001234abc9",
+      "status": "in_transit",
+      "priority": "normal",
+      "notes": null,
+      "driver": { "_id": "665f4d0a8f9a1b001234abc7", "firstName": "Maria", "lastName": "López" },
+      "createdAt": "2026-12-17T13:10:00.000Z",
+      "updatedAt": "2026-12-17T13:40:00.000Z"
+    }
+  }
+}
+```
+
+El Service busca el pedido (si no existe, `ORDER_NOT_FOUND`) y le pide al Repository de entregas la más reciente de ese pedido.
 
 ### Deliveries
 
@@ -867,7 +899,7 @@ La documentación está agrupada en siete tags, y cada uno tiene su archivo en `
 | --- | --- | --- |
 | Users | `/api/users`, `/api/users/{uid}`, `/api/users/{uid}/documents` | `users.yaml` |
 | Stores | `/api/stores`, `/api/stores/{sid}` | `stores.yaml` |
-| Orders | `/api/orders`, `/api/orders/{oid}`, `/api/orders/{oid}/status`, `/api/orders/{oid}/proof` | `orders.yaml` |
+| Orders | `/api/orders`, `/api/orders/{oid}`, `/api/orders/{oid}/tracking`, `/api/orders/{oid}/status`, `/api/orders/{oid}/proof` | `orders.yaml` |
 | Deliveries | `/api/deliveries`, `/api/deliveries/{did}`, `/api/deliveries/{did}/status` | `deliveries.yaml` |
 | Mocks | `/api/mocks/mockingusers`, `/api/mocks/mockingorders`, `/api/mocks/generateData` | `mocks.yaml` |
 | Logger | `/loggerTest` | `logger.yaml` |
@@ -886,6 +918,7 @@ Los schemas reutilizables están en `src/docs/schemas.yaml`:
 | `Document` | La metadata de un archivo cargado, que usan `User.documents` y `Order.proof` |
 | `SuccessResponse` | La base de toda respuesta exitosa, `{ status: "success" }`, a la que cada endpoint le suma su `payload` |
 | `PaginationResponse` | Los datos de paginación (`page`, `limit`, `total` y `totalPages`) que acompañan al `payload` de los listados |
+| `Tracking` | El seguimiento de un pedido: su estado y el de su entrega más reciente |
 | `HealthResponse` | La respuesta del health check: `status`, `message`, `environment`, `uptime` y `timestamp` |
 | `ErrorResponse` | La respuesta de error, `{ status, message, code }`, con los códigos de [Manejo de errores](#manejo-de-errores) |
 
@@ -950,7 +983,7 @@ cp .env.test.example .env.test
 npm test
 ```
 
-Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (277 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
+Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (284 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
 
 Para correr solo un recurso se filtra por el nombre de su `describe` (`Users`, `Orders`, `Deliveries`, `Stores`, `Mocks`, `Swagger`, `Paginación`, `Configuración`, `Entornos`, `CORS` o `Carga de archivos`):
 
@@ -1001,7 +1034,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 | Archivo | Qué cubre |
 | --- | --- |
 | `tests/users.test.js` | `GET` y `POST /api/users`; `GET`, `PUT` y `DELETE /api/users/:uid` |
-| `tests/orders.test.js` | `GET` y `POST /api/orders`; `GET` y `DELETE /api/orders/:oid`; `PUT /api/orders/:oid/status`, con los seis estados |
+| `tests/orders.test.js` | `GET` y `POST /api/orders`; `GET` y `DELETE /api/orders/:oid`; `GET /api/orders/:oid/tracking`, con y sin entrega; `PUT /api/orders/:oid/status`, con los seis estados |
 | `tests/deliveries.test.js` | `GET` y `POST /api/deliveries`; `GET` y `DELETE /api/deliveries/:did`; `PUT /api/deliveries/:did/status`, con los cuatro estados |
 | `tests/mocks.test.js` | `GET /api/mocks/mockingusers`, `GET /api/mocks/mockingorders` y `POST /api/mocks/generateData`: estructura de los datos, cantidades válidas e inválidas y datos guardados en la base |
 | `tests/logging.test.js` | `GET /loggerTest` y lo que registra el logger: errores según su tipo, eventos de pedido, entrega y `generateData`, y cada petición (`http`). También adónde va cada nivel según el entorno: consola, `combined` y `error` |

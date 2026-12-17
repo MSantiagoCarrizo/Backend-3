@@ -194,6 +194,77 @@ components:
           format: date-time
           example: "2026-11-05T13:51:12.000Z"
 
+    Tracking:
+      type: object
+      description: Seguimiento de un pedido, con su estado y el de su entrega más reciente.
+      properties:
+        order:
+          type: object
+          properties:
+            _id:
+              type: string
+              example: 665f4d0a8f9a1b001234abcd
+            status:
+              type: string
+              enum: [created, assigned, picked_up, in_transit, delivered, cancelled]
+              example: in_transit
+            priority:
+              type: string
+              enum: [low, normal, high]
+              example: normal
+            deliveryAddress:
+              type: string
+              example: Av. Siempre Viva 742
+            createdAt:
+              type: string
+              format: date-time
+              example: "2026-12-17T13:00:00.000Z"
+            updatedAt:
+              type: string
+              format: date-time
+              example: "2026-12-17T13:40:00.000Z"
+        delivery:
+          type: object
+          nullable: true
+          description: La entrega más reciente del pedido, o null si todavía no tiene una
+          properties:
+            _id:
+              type: string
+              example: 665f4d0a8f9a1b001234abc9
+            status:
+              type: string
+              enum: [assigned, in_transit, delivered, cancelled]
+              example: in_transit
+            priority:
+              type: string
+              enum: [low, normal, high]
+              example: normal
+            notes:
+              type: string
+              nullable: true
+              example: Tocar timbre
+            driver:
+              type: object
+              description: El repartidor, solo con su nombre
+              properties:
+                _id:
+                  type: string
+                  example: 665f4d0a8f9a1b001234abc7
+                firstName:
+                  type: string
+                  example: Maria
+                lastName:
+                  type: string
+                  example: López
+            createdAt:
+              type: string
+              format: date-time
+              example: "2026-12-17T13:10:00.000Z"
+            updatedAt:
+              type: string
+              format: date-time
+              example: "2026-12-17T13:40:00.000Z"
+
     HealthResponse:
       type: object
       description: Respuesta del health check. No incluye información sensible.

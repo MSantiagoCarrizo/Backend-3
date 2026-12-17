@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getOrders, getOrderById, createOrder, updateOrderStatus, uploadOrderProof, deleteOrder } from "../controllers/order.controller.js";
+import { getOrders, getOrderById, getOrderTracking, createOrder, updateOrderStatus, uploadOrderProof, deleteOrder } from "../controllers/order.controller.js";
 import { uploadProof } from "../middlewares/upload.middleware.js";
 
 const router = Router();
@@ -7,6 +7,8 @@ const router = Router();
 router.get("/", getOrders);
 
 router.get("/:oid", getOrderById);
+
+router.get("/:oid/tracking", getOrderTracking);
 
 router.post("/", createOrder);
 

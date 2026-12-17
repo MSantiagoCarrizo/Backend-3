@@ -17,6 +17,7 @@ const DOCUMENTED_RESPONSES = {
     'GET /api/orders': ['200', '400', '500'],
     'POST /api/orders': ['201', '400', '404', '413', '500'],
     'GET /api/orders/{oid}': ['200', '400', '404', '500'],
+    'GET /api/orders/{oid}/tracking': ['200', '400', '404', '500'],
     'DELETE /api/orders/{oid}': ['200', '400', '404', '500'],
     'PUT /api/orders/{oid}/status': ['200', '400', '404', '413', '500'],
     'POST /api/orders/{oid}/proof': ['200', '400', '404', '413', '500'],

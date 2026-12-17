@@ -5,6 +5,8 @@ import {
     assertError,
     createOrder,
     createCustomerAndStore,
+    createDelivery,
+    validDelivery,
     validOrder,
     expectOrder,
     expectUser,
@@ -204,6 +206,78 @@ describe('Orders', () => {
             failWith('findById');
 
             assertError(await api.get(`/api/orders/${NON_EXISTENT_ID}`), 500, 'INTERNAL_SERVER_ERROR');
+        });
+    });
+
+    describe('GET /api/orders/:oid/tracking', () => {
+        const ORDER_TRACKING_KEYS = ['_id', 'status', 'priority', 'deliveryAddress', 'createdAt', 'updatedAt'];
+        const DELIVERY_TRACKING_KEYS = ['_id', 'status', 'priority', 'notes', 'driver', 'createdAt', 'updatedAt'];
+
+        it('sin entrega responde 200 con el estado del pedido y delivery en null', async () => {
+            const { order } = await createOrder();
+
+            const res = await api.get(`/api/orders/${order._id}/tracking`);
+
+            expect(res.status).to.equal(200);
+            expect(res.body.status).to.equal('success');
+            expect(res.body.payload).to.have.all.keys('order', 'delivery');
+            expect(res.body.payload.order).to.have.all.keys(ORDER_TRACKING_KEYS);
+            expect(res.body.payload.order).to.include({
+                _id: order._id,
+                status: 'created',
+                priority: 'normal',
+                deliveryAddress: 'Av. Siempre Viva 742',
+            });
+            expect(res.body.payload.delivery).to.equal(null);
+        });
+
+        it('con entrega responde también su estado y el repartidor, solo con su nombre', async () => {
+            const { order, driver, delivery } = await createDelivery({ notes: 'Tocar timbre' });
+
+            const res = await api.get(`/api/orders/${order._id}/tracking`);
+
+            expect(res.status).to.equal(200);
+            expect(res.body.payload.delivery).to.have.all.keys(DELIVERY_TRACKING_KEYS);
+            expect(res.body.payload.delivery).to.include({ _id: delivery._id, status: 'assigned', notes: 'Tocar timbre' });
+            expect(res.body.payload.delivery.driver).to.deep.equal({
+                _id: driver._id,
+                firstName: driver.firstName,
+                lastName: driver.lastName,
+            });
+        });
+
+        it('refleja los cambios de estado del pedido y de la entrega', async () => {
+            const { order, delivery } = await createDelivery();
+            await api.put(`/api/orders/${order._id}/status`).send({ status: 'in_transit' });
+            await api.put(`/api/deliveries/${delivery._id}/status`).send({ status: 'in_transit' });
+
+            const res = await api.get(`/api/orders/${order._id}/tracking`);
+
+            expect(res.body.payload.order.status).to.equal('in_transit');
+            expect(res.body.payload.delivery.status).to.equal('in_transit');
+        });
+
+        it('si el pedido tiene varias entregas muestra la más reciente', async () => {
+            const { order, driver } = await createDelivery();
+            const second = await api.post('/api/deliveries').send(validDelivery(order._id, driver._id, { priority: 'high' }));
+
+            const res = await api.get(`/api/orders/${order._id}/tracking`);
+
+            expect(res.body.payload.delivery).to.include({ _id: second.body.payload._id, priority: 'high' });
+        });
+
+        it('con un ID con formato inválido responde INVALID_ID', async () => {
+            assertError(await api.get('/api/orders/abc/tracking'), 400, 'INVALID_ID');
+        });
+
+        it('con un pedido que no existe responde ORDER_NOT_FOUND', async () => {
+            assertError(await api.get(`/api/orders/${NON_EXISTENT_ID}/tracking`), 404, 'ORDER_NOT_FOUND');
+        });
+
+        it('responde INTERNAL_SERVER_ERROR si falla el repository', async () => {
+            failWith('findById');
+
+            assertError(await api.get(`/api/orders/${NON_EXISTENT_ID}/tracking`), 500, 'INTERNAL_SERVER_ERROR');
         });
     });
 

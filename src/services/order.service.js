@@ -1,6 +1,7 @@
 import { orderRepository } from '../repositories/order.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
 import { storeRepository } from '../repositories/store.repository.js';
+import { deliveryRepository } from '../repositories/delivery.repository.js';
 import { ORDER_STATUS, DELIVERY_PRIORITY, DOCUMENT_TYPES } from '../constants/index.js';
 import { createError } from '../utils/apiResponse.js';
 import { parsePagination, buildPage } from '../utils/pagination.js';
@@ -24,6 +25,38 @@ export const orderService = {
     }
 
     return order;
+  },
+
+  getOrderTracking: async (id) => {
+    const order = await orderRepository.findById(id);
+
+    if (!order) {
+      throw createError(ERROR_CODES.ORDER_NOT_FOUND);
+    }
+
+    const delivery = await deliveryRepository.findLatestByOrder(id);
+
+    return {
+      order: {
+        _id: order._id,
+        status: order.status,
+        priority: order.priority,
+        deliveryAddress: order.deliveryAddress,
+        createdAt: order.createdAt,
+        updatedAt: order.updatedAt,
+      },
+      delivery: delivery
+        ? {
+          _id: delivery._id,
+          status: delivery.status,
+          priority: delivery.priority,
+          notes: delivery.notes,
+          driver: delivery.driver,
+          createdAt: delivery.createdAt,
+          updatedAt: delivery.updatedAt,
+        }
+        : null,
+    };
   },
 
   createOrder: async (orderData) => {

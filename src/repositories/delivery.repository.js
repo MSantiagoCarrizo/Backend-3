@@ -14,6 +14,10 @@ export const deliveryRepository = {
     return DeliveryModel.findById(id).populate('order').populate('driver', '-password');
   },
 
+  findLatestByOrder: async (orderId) => {
+    return DeliveryModel.findOne({ order: orderId }).sort({ _id: -1 }).populate('driver', 'firstName lastName');
+  },
+
   create: async (deliveryData) => {
     return DeliveryModel.create(deliveryData);
   },

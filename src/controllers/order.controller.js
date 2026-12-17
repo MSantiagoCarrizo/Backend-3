@@ -20,6 +20,16 @@ export const getOrderById = async (req, res, next) => {
   }
 };
 
+export const getOrderTracking = async (req, res, next) => {
+  try {
+    const tracking = await orderService.getOrderTracking(req.params.oid);
+
+    res.json({ status: 'success', payload: tracking });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const createOrder = async (req, res, next) => {
   try {
     const order = await orderService.createOrder(req.body);
