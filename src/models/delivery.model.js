@@ -27,6 +27,10 @@ const deliverySchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    proof: {
+      type: Object,
+      default: null,
+    },
   },
   { timestamps: true, versionKey: false }
 );

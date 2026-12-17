@@ -2,7 +2,7 @@
 
 API REST para la gestión de logística y envíos. Permite administrar usuarios, comercios, pedidos y entregas, y está construida con Node.js, Express y MongoDB (Mongoose).
 
-El proyecto está organizado en una arquitectura por capas (Controller → Service → Repository), valida su configuración de entorno al arrancar y maneja todos los errores en una capa común, con respuestas uniformes, y registra lo que ocurre con un logger centralizado (Winston). Todos los endpoints están documentados con Swagger (OpenAPI), con documentación interactiva en `/api/docs`. Cuenta con una suite de tests funcionales (Mocha, Chai y Supertest) que se ejecuta con `npm test`. También permite cargar archivos (documentos de usuario y comprobantes de pedido) con Multer, guardándolos en disco y dejando solo su metadata en la base. Los listados están paginados y la API está preparada para producción: tiene un health check, apaga las herramientas de desarrollo en ese entorno y se puede ejecutar en un contenedor Docker, como se explica en [Producción y Docker](#producción-y-docker).
+El proyecto está organizado en una arquitectura por capas (Controller → Service → Repository), valida su configuración de entorno al arrancar y maneja todos los errores en una capa común, con respuestas uniformes, y registra lo que ocurre con un logger centralizado (Winston). Todos los endpoints están documentados con Swagger (OpenAPI), con documentación interactiva en `/api/docs`. Cuenta con una suite de tests funcionales (Mocha, Chai y Supertest) que se ejecuta con `npm test`. También permite cargar archivos (documentos de usuario y comprobantes de pedidos y de entregas) con Multer, guardándolos en disco y dejando solo su metadata en la base. Los listados están paginados y la API está preparada para producción: tiene un health check, apaga las herramientas de desarrollo en ese entorno y se puede ejecutar en un contenedor Docker, como se explica en [Producción y Docker](#producción-y-docker).
 
 ## Tecnologías
 
@@ -186,7 +186,7 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   ├── swagger.test.js           Ruta de Swagger y coherencia con la documentación
 │   ├── logging.test.js           Logs de errores, eventos, peticiones, /loggerTest y destinos por entorno
 │   ├── errors.test.js            Ruta inexistente, error 11000, body demasiado grande y error inesperado
-│   ├── uploads.test.js           Carga de archivos: documentos de usuario y comprobantes de pedido
+│   ├── uploads.test.js           Carga de archivos: documentos de usuario y comprobantes de pedidos y entregas
 │   ├── pagination.test.js        Paginación de los cuatro listados
 │   ├── configuracion.test.js     Validación de las variables de entorno
 │   ├── produccion.test.js        Entornos de producción y desarrollo, y CORS
@@ -232,7 +232,7 @@ Los valores fijos del negocio están centralizados en `src/constants/index.js` c
 | `MOCK_MAX_QUANTITY` | `1000`: cantidad máxima de cada tipo de dato que pueden generar los mocks |
 | `DOCUMENT_TYPES` | `user_document`, `driver_license`, `delivery_proof` |
 | `USER_DOCUMENT_TYPES` | `user_document`, `driver_license`: los tipos que se pueden cargar en un usuario |
-| `UPLOAD_FOLDERS` | `uploads/documents` (documentos de usuario) y `uploads/proofs` (comprobantes de pedido) |
+| `UPLOAD_FOLDERS` | `uploads/documents` (documentos de usuario) y `uploads/proofs` (comprobantes de pedidos y de entregas) |
 | `ALLOWED_FILE_TYPES` | Tipos de archivo permitidos, con la extensión con la que se guardan: `application/pdf` (`.pdf`), `image/jpeg` (`.jpg`), `image/png` (`.png`) y `image/webp` (`.webp`) |
 | `MAX_FILE_SIZE` | `5 * 1024 * 1024`: tamaño máximo de un archivo, en bytes (5 MB) |
 | `MAX_JSON_SIZE` | `100 * 1024`: tamaño máximo del body JSON de una petición, en bytes (100 KB) |
@@ -282,12 +282,13 @@ Los valores fijos del negocio están centralizados en `src/constants/index.js` c
 | `status` | String | Uno de `DELIVERY_STATUS`, por defecto `assigned` |
 | `priority` | String | Uno de `DELIVERY_PRIORITY`, por defecto `normal` |
 | `notes` | String | Opcional |
+| `proof` | Object | Metadata del comprobante de la entrega. Por defecto `null` |
 
 Todos los modelos incluyen `createdAt` y `updatedAt`.
 
 ## Endpoints
 
-La URL base en local es `http://localhost:8080`. Los endpoints se pueden probar con Thunder Client, Postman o herramientas similares. Todos están documentados también en Swagger, desde donde se pueden probar (ver [Documentación con Swagger](#documentación-con-swagger)). Los dos que cargan archivos (`POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`) usan `multipart/form-data` y se explican en [Carga de archivos](#carga-de-archivos).
+La URL base en local es `http://localhost:8080`. Los endpoints se pueden probar con Thunder Client, Postman o herramientas similares. Todos están documentados también en Swagger, desde donde se pueden probar (ver [Documentación con Swagger](#documentación-con-swagger)). Los tres que cargan archivos (`POST /api/users/:uid/documents`, `POST /api/orders/:oid/proof` y `POST /api/deliveries/:did/proof`) usan `multipart/form-data` y se explican en [Carga de archivos](#carga-de-archivos).
 
 ### General
 
@@ -460,6 +461,7 @@ El Service busca el pedido (si no existe, `ORDER_NOT_FOUND`) y le pide al Reposi
 | GET | `/api/deliveries/:did` | Obtiene una entrega |
 | POST | `/api/deliveries` | Crea una entrega |
 | PUT | `/api/deliveries/:did/status` | Actualiza el estado de una entrega |
+| POST | `/api/deliveries/:did/proof` | Carga el comprobante de la entrega |
 | DELETE | `/api/deliveries/:did` | Elimina una entrega |
 
 Al crear una entrega, el Service:
@@ -530,8 +532,9 @@ La API recibe archivos con [Multer](https://github.com/expressjs/multer), un mid
 | --- | --- | --- | --- |
 | POST | `/api/users/:uid/documents` | `document` (archivo, obligatorio) y `type` (texto, opcional) | Guarda un documento del usuario y agrega su metadata a `documents` |
 | POST | `/api/orders/:oid/proof` | `proof` (archivo, obligatorio) | Guarda el comprobante de entrega del pedido y deja su metadata en `proof` |
+| POST | `/api/deliveries/:did/proof` | `proof` (archivo, obligatorio) | Guarda el comprobante de la entrega (por ejemplo, la foto o la firma de quien recibió) y deja su metadata en `proof` |
 
-`POST /api/users/:uid/documents` responde `201` con el usuario (sin `password`) y todos sus documentos. `POST /api/orders/:oid/proof` responde `200` con el pedido actualizado, sin cambiarle el estado. Si el pedido ya tenía un comprobante, el nuevo lo reemplaza y el archivo anterior se elimina del disco.
+`POST /api/users/:uid/documents` responde `201` con el usuario (sin `password`) y todos sus documentos. `POST /api/orders/:oid/proof` y `POST /api/deliveries/:did/proof` responden `200` con el pedido o la entrega actualizados, sin cambiarles el estado. Si ya tenían un comprobante, el nuevo lo reemplaza y el archivo anterior se elimina del disco.
 
 ### Reglas de los archivos
 
@@ -544,11 +547,11 @@ La API recibe archivos con [Multer](https://github.com/expressjs/multer), un mid
 | --- | --- |
 | `user_document` | Documento general. Es el valor por defecto si no se envía `type` |
 | `driver_license` | Licencia de conducir. Solo la puede cargar un usuario con `role: "driver"` |
-| `delivery_proof` | Lo asigna el servidor a los comprobantes de pedido. No se puede enviar como `type` de un documento de usuario |
+| `delivery_proof` | Lo asigna el servidor a los comprobantes de pedidos y de entregas. No se puede enviar como `type` de un documento de usuario |
 
 ### Metadata guardada
 
-Cada documento de `User.documents` y el `Order.proof` tienen estos campos:
+Cada documento de `User.documents`, el `Order.proof` y el `Delivery.proof` tienen estos campos:
 
 | Campo | Detalle | Ejemplo |
 | --- | --- | --- |
@@ -567,7 +570,7 @@ Cada tipo de archivo se guarda en su carpeta:
 ```txt
 uploads/
 ├── documents/   Documentos de usuario
-└── proofs/      Comprobantes de pedido
+└── proofs/      Comprobantes de pedidos y de entregas
 ```
 
 El repositorio incluye las dos carpetas vacías, cada una con un archivo `.gitkeep` (Git no guarda carpetas vacías), así la estructura se ve al clonar el proyecto. Todo lo demás que haya adentro está ignorado: los archivos cargados nunca se suben al repositorio. El `.gitignore` lo resuelve con tres líneas:
@@ -590,20 +593,20 @@ router.post("/:uid/documents", uploadDocument, uploadUserDocument);
 
 * Ese mismo middleware traduce los errores de Multer a códigos del proyecto (`FILE_TOO_LARGE`, `INVALID_FILE_FIELD`, `UPLOAD_ERROR`). Los errores de carga salen por el `errorHandler`, con la misma estructura que el resto de la API (ver [Manejo de errores](#manejo-de-errores)).
 * `src/utils/files.js` arma la metadata (`buildFileData`) y borra archivos (`removeFile`).
-* El Service valida lo que depende de los datos (que el archivo exista, el tipo de documento, que el usuario o el pedido existan y la regla de la licencia) y guarda la metadata. El Repository es el único que usa Mongoose: `addDocument` agrega el documento al usuario y `updateProof` guarda el comprobante del pedido.
+* El Service valida lo que depende de los datos (que el archivo exista, el tipo de documento, que el usuario, el pedido o la entrega existan y la regla de la licencia) y guarda la metadata. El Repository es el único que usa Mongoose: `addDocument` agrega el documento al usuario y `updateProof` guarda el comprobante del pedido o de la entrega (cada Repository tiene el suyo). El endpoint de entregas usa el mismo middleware `uploadProof` que el de pedidos.
 
 ### Archivos sueltos
 
-Multer guarda el archivo antes de que el Service valide el resto. Si algo falla después (por ejemplo, el usuario no existe o el `type` no es válido), el Service borra el archivo recién guardado y lanza el error, así que los errores no dejan archivos sueltos en `uploads/`. Los errores del propio Multer (tipo no permitido, archivo demasiado grande) no llegan a dejar nada en el disco.
+Multer guarda el archivo antes de que el Service valide el resto. Si algo falla después (por ejemplo, el usuario o la entrega no existen, o el `type` no es válido), el Service borra el archivo recién guardado y lanza el error, así que los errores no dejan archivos sueltos en `uploads/`. Los errores del propio Multer (tipo no permitido, archivo demasiado grande) no llegan a dejar nada en el disco.
 
-Al eliminar un usuario, se borran también sus documentos de `uploads/documents`, y al eliminar un pedido, su comprobante de `uploads/proofs`. Si el archivo ya no está en el disco, la eliminación igual se completa y se registra un `warning`.
+Al eliminar un usuario, se borran también sus documentos de `uploads/documents`, y al eliminar un pedido o una entrega, su comprobante de `uploads/proofs`. Si el archivo ya no está en el disco, la eliminación igual se completa y se registra un `warning`.
 
 ### Cómo probar la carga
 
 Con Thunder Client o una herramienta similar:
 
-1. Crear un usuario (o un pedido) y copiar su `_id`.
-2. Hacer `POST http://localhost:8080/api/users/<id>/documents`, o `POST http://localhost:8080/api/orders/<id>/proof`.
+1. Crear un usuario (o un pedido, o una entrega) y copiar su `_id`.
+2. Hacer `POST http://localhost:8080/api/users/<id>/documents`, `POST http://localhost:8080/api/orders/<id>/proof` o `POST http://localhost:8080/api/deliveries/<id>/proof`.
 3. En **Body** elegir **Form**. En **Files** escribir el nombre del campo (`document` o `proof`) y elegir el archivo. El `type`, si se envía, va en **Form Fields**. No hay que agregar el header `Content-Type`: la herramienta lo arma sola.
 4. La respuesta es `201` o `200`, con la metadata, y el archivo aparece en `uploads/documents` o `uploads/proofs` con su nombre generado.
 
@@ -762,6 +765,8 @@ Casos de la carga de archivos:
 | `POST /api/users/:uid/documents` con un usuario que no existe | `404`, `USER_NOT_FOUND` |
 | `POST /api/orders/:oid/proof` con un pedido que no existe | `404`, `ORDER_NOT_FOUND` |
 | `POST /api/orders/:oid/proof` sin archivo, o con un tipo, un tamaño o un campo (`proof`) inválido | Los mismos errores de arriba |
+| `POST /api/deliveries/:did/proof` con una entrega que no existe | `404`, `DELIVERY_NOT_FOUND` |
+| `POST /api/deliveries/:did/proof` sin archivo, o con un tipo, un tamaño o un campo (`proof`) inválido | Los mismos errores de arriba |
 
 Casos de la paginación:
 
@@ -900,7 +905,7 @@ La documentación está agrupada en siete tags, y cada uno tiene su archivo en `
 | Users | `/api/users`, `/api/users/{uid}`, `/api/users/{uid}/documents` | `users.yaml` |
 | Stores | `/api/stores`, `/api/stores/{sid}` | `stores.yaml` |
 | Orders | `/api/orders`, `/api/orders/{oid}`, `/api/orders/{oid}/tracking`, `/api/orders/{oid}/status`, `/api/orders/{oid}/proof` | `orders.yaml` |
-| Deliveries | `/api/deliveries`, `/api/deliveries/{did}`, `/api/deliveries/{did}/status` | `deliveries.yaml` |
+| Deliveries | `/api/deliveries`, `/api/deliveries/{did}`, `/api/deliveries/{did}/status`, `/api/deliveries/{did}/proof` | `deliveries.yaml` |
 | Mocks | `/api/mocks/mockingusers`, `/api/mocks/mockingorders`, `/api/mocks/generateData` | `mocks.yaml` |
 | Logger | `/loggerTest` | `logger.yaml` |
 | Health | `/health` | `health.yaml` |
@@ -915,7 +920,7 @@ Los schemas reutilizables están en `src/docs/schemas.yaml`:
 | --- | --- |
 | `User`, `Order`, `OrderItem`, `Delivery` | Las entidades principales |
 | `Store` | El comercio, que devuelven los endpoints de Stores y que aparece dentro de un pedido cuando se consulta con sus datos completos |
-| `Document` | La metadata de un archivo cargado, que usan `User.documents` y `Order.proof` |
+| `Document` | La metadata de un archivo cargado, que usan `User.documents`, `Order.proof` y `Delivery.proof` |
 | `SuccessResponse` | La base de toda respuesta exitosa, `{ status: "success" }`, a la que cada endpoint le suma su `payload` |
 | `PaginationResponse` | Los datos de paginación (`page`, `limit`, `total` y `totalPages`) que acompañan al `payload` de los listados |
 | `Tracking` | El seguimiento de un pedido: su estado y el de su entrega más reciente |
@@ -924,7 +929,7 @@ Los schemas reutilizables están en `src/docs/schemas.yaml`:
 
 También define seis respuestas reutilizables: `InvalidId` (400, ID con formato inválido), `InvalidPagination` (400, `page` o `limit` inválidos), `InternalServerError` (500), `FileTooLarge` (413, archivo demasiado grande), `PayloadTooLarge` (413, body JSON de más de 100 KB, en todos los endpoints que reciben JSON) y `UploadServerError` (500 de los endpoints de carga: error inesperado o `UPLOAD_ERROR`), y dos parámetros reutilizables, `Page` y `Limit`, que usan los listados.
 
-Los dos endpoints de carga se documentan como `multipart/form-data`: indican el campo del archivo (`document` o `proof`), el campo extra `type` y sus valores permitidos, el formato y el tamaño máximo, la respuesta exitosa y cada error posible.
+Los tres endpoints de carga se documentan como `multipart/form-data`: indican el campo del archivo (`document` o `proof`), el campo extra `type` y sus valores permitidos, el formato y el tamaño máximo, la respuesta exitosa y cada error posible.
 
 ### Cómo está armada
 
@@ -983,7 +988,7 @@ cp .env.test.example .env.test
 npm test
 ```
 
-Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (284 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
+Al terminar, el resumen tiene que mostrar todos los tests en `passing` y ninguno en `failing` (294 en esta versión). La suite se puede correr todas las veces que haga falta, una detrás de otra, sin limpiar nada a mano.
 
 Para correr solo un recurso se filtra por el nombre de su `describe` (`Users`, `Orders`, `Deliveries`, `Stores`, `Mocks`, `Swagger`, `Paginación`, `Configuración`, `Entornos`, `CORS` o `Carga de archivos`):
 
@@ -1039,7 +1044,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 | `tests/mocks.test.js` | `GET /api/mocks/mockingusers`, `GET /api/mocks/mockingorders` y `POST /api/mocks/generateData`: estructura de los datos, cantidades válidas e inválidas y datos guardados en la base |
 | `tests/logging.test.js` | `GET /loggerTest` y lo que registra el logger: errores según su tipo, eventos de pedido, entrega y `generateData`, y cada petición (`http`). También adónde va cada nivel según el entorno: consola, `combined` y `error` |
 | `tests/swagger.test.js` | `GET /api/docs` y la coherencia entre los endpoints documentados y los que cubre la suite |
-| `tests/uploads.test.js` | `POST /api/users/:uid/documents` y `POST /api/orders/:oid/proof`: carga exitosa, reemplazo del comprobante, cada error de validación, que no queden archivos sueltos, el borrado de los archivos al eliminar el usuario o el pedido y lo que registra el logger |
+| `tests/uploads.test.js` | `POST /api/users/:uid/documents`, `POST /api/orders/:oid/proof` y `POST /api/deliveries/:did/proof`: carga exitosa, reemplazo del comprobante, cada error de validación, que no queden archivos sueltos, el borrado de los archivos al eliminar el usuario, el pedido o la entrega y lo que registra el logger |
 | `tests/errors.test.js` | Ruta inexistente (`ROUTE_NOT_FOUND`), error `11000` de otros campos (`DUPLICATE_KEY`), body JSON de más de 100 KB en cada endpoint que recibe JSON (`PAYLOAD_TOO_LARGE`) y error inesperado (`INTERNAL_SERVER_ERROR`) |
 | `tests/stores.test.js` | `GET` y `POST /api/stores`; `GET`, `PUT` y `DELETE /api/stores/:sid`: cada respuesta documentada en Swagger, incluidos los errores |
 | `tests/pagination.test.js` | La paginación de los cuatro listados: valores por defecto, `page` y `limit`, el límite máximo, la última página, una página fuera de rango, el orden estable al recorrer todas las páginas, la colección vacía y los valores inválidos (`INVALID_PAGINATION`) |

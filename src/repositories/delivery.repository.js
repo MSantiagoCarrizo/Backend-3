@@ -34,6 +34,14 @@ export const deliveryRepository = {
     );
   },
 
+  updateProof: async (id, proof) => {
+    return DeliveryModel.findByIdAndUpdate(
+      id,
+      { proof },
+      { new: true, runValidators: true },
+    );
+  },
+
   delete: async (id) => {
     return DeliveryModel.findByIdAndDelete(id)
   }

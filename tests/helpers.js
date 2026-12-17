@@ -92,7 +92,7 @@ export const createDelivery = async (deliveryData = {}) => {
 export const USER_KEYS = ['_id', 'firstName', 'lastName', 'email', 'role', 'documents', 'createdAt', 'updatedAt'];
 export const STORE_KEYS = ['_id', 'name', 'address', 'owner', 'isActive', 'createdAt', 'updatedAt'];
 export const ORDER_KEYS = ['_id', 'customer', 'store', 'items', 'deliveryAddress', 'total', 'status', 'priority', 'proof', 'createdAt', 'updatedAt',];
-export const DELIVERY_KEYS = ['_id', 'order', 'driver', 'status', 'priority', 'notes', 'createdAt', 'updatedAt'];
+export const DELIVERY_KEYS = ['_id', 'order', 'driver', 'status', 'priority', 'notes', 'proof', 'createdAt', 'updatedAt'];
 
 const expectIsoDate = (value) => {
     expect(new Date(value).toISOString()).to.equal(value);
@@ -128,6 +128,7 @@ export const expectOrder = (order, expected = {}) => {
 export const expectDelivery = (delivery, expected = {}) => {
     expect(delivery).to.have.all.keys(DELIVERY_KEYS);
     expect(delivery._id).to.match(/^[a-f0-9]{24}$/);
+    expect(delivery.proof).to.equal(null);
     expectIsoDate(delivery.createdAt);
     expectIsoDate(delivery.updatedAt);
     expect(delivery).to.include(expected);

@@ -4,9 +4,11 @@ import { expect } from 'chai';
 import {
     api,
     assertError,
+    createDelivery,
     createDriver,
     createOrder,
     createUser,
+    DELIVERY_KEYS,
     NON_EXISTENT_ID,
     ORDER_KEYS,
     USER_KEYS,
@@ -253,7 +255,106 @@ describe('Carga de archivos', () => {
         });
     });
 
+    describe('POST /api/deliveries/:did/proof', () => {
+        const upload = (id) => api.post(`/api/deliveries/${id}/proof`);
+
+        it('responde 200 con la entrega actualizada, con la metadata del comprobante y el archivo en disco', async () => {
+            const { order, driver, delivery } = await createDelivery();
+
+            const res = await upload(delivery._id).attach('proof', PNG.content, PNG.options);
+
+            expect(res.status).to.equal(200);
+            expect(res.body.status).to.equal('success');
+            expect(res.body.payload).to.have.all.keys(DELIVERY_KEYS);
+            expect(res.body.payload).to.include({ _id: delivery._id, order: order._id, driver: driver._id, status: 'assigned' });
+            const { proof } = res.body.payload;
+            expectMetadata(proof, {
+                originalName: 'entrega.png',
+                mimeType: 'image/png',
+                size: PNG.content.length,
+                type: 'delivery_proof',
+                folder: UPLOAD_FOLDERS.PROOFS,
+            });
+            expect(createdFiles()).to.deep.equal([proof.path]);
+
+            const stored = await api.get(`/api/deliveries/${delivery._id}`);
+            expect(stored.body.payload.proof).to.deep.equal(proof);
+        });
+
+        it('si la entrega ya tenía un comprobante lo reemplaza y elimina el archivo anterior', async () => {
+            const { delivery } = await createDelivery();
+            const first = await upload(delivery._id).attach('proof', PNG.content, PNG.options);
+
+            const res = await upload(delivery._id).attach('proof', PDF.content, PDF.options);
+
+            expect(res.status).to.equal(200);
+            expect(res.body.payload.proof.mimeType).to.equal('application/pdf');
+            expect(res.body.payload.proof.fileName).to.not.equal(first.body.payload.proof.fileName);
+            expect(createdFiles()).to.deep.equal([res.body.payload.proof.path]);
+        });
+
+        it('responde 400 FILE_REQUIRED si no se envía ningún archivo', async () => {
+            const { delivery } = await createDelivery();
+
+            assertError(await upload(delivery._id), 400, 'FILE_REQUIRED');
+            expect(createdFiles()).to.deep.equal([]);
+        });
+
+        it('responde 400 INVALID_FILE_TYPE si el tipo de archivo no está permitido', async () => {
+            const { delivery } = await createDelivery();
+
+            const res = await upload(delivery._id).attach('proof', TXT.content, TXT.options);
+
+            assertError(res, 400, 'INVALID_FILE_TYPE');
+            expect(createdFiles()).to.deep.equal([]);
+        });
+
+        it('responde 413 FILE_TOO_LARGE si el archivo supera el máximo', async () => {
+            const { delivery } = await createDelivery();
+
+            const res = await upload(delivery._id).attach('proof', TOO_BIG.content, TOO_BIG.options);
+
+            assertError(res, 413, 'FILE_TOO_LARGE');
+            expect(createdFiles()).to.deep.equal([]);
+        });
+
+        it('responde 400 INVALID_FILE_FIELD si el archivo no viene en el campo proof', async () => {
+            const { delivery } = await createDelivery();
+
+            const res = await upload(delivery._id).attach('document', PNG.content, PNG.options);
+
+            assertError(res, 400, 'INVALID_FILE_FIELD');
+            expect(createdFiles()).to.deep.equal([]);
+        });
+
+        it('responde 400 INVALID_ID si el ID tiene un formato inválido y no deja el archivo guardado', async () => {
+            const res = await upload('abc').attach('proof', PNG.content, PNG.options);
+
+            assertError(res, 400, 'INVALID_ID');
+            expect(createdFiles()).to.deep.equal([]);
+        });
+
+        it('responde 404 DELIVERY_NOT_FOUND si la entrega no existe y no deja el archivo guardado', async () => {
+            const res = await upload(NON_EXISTENT_ID).attach('proof', PNG.content, PNG.options);
+
+            assertError(res, 404, 'DELIVERY_NOT_FOUND');
+            expect(createdFiles()).to.deep.equal([]);
+        });
+    });
+
     describe('Eliminación de los archivos', () => {
+        it('al eliminar una entrega se elimina su comprobante del disco', async () => {
+            const { delivery } = await createDelivery();
+            const { body } = await api.post(`/api/deliveries/${delivery._id}/proof`).attach('proof', PNG.content, PNG.options);
+            expect(fs.existsSync(body.payload.proof.path)).to.equal(true);
+
+            const res = await api.delete(`/api/deliveries/${delivery._id}`);
+
+            expect(res.status).to.equal(200);
+            expect(fs.existsSync(body.payload.proof.path)).to.equal(false);
+            expect(createdFiles()).to.deep.equal([]);
+        });
+
         it('al eliminar un pedido se elimina su comprobante del disco', async () => {
             const { order } = await createOrder();
             const { body } = await api.post(`/api/orders/${order._id}/proof`).attach('proof', PNG.content, PNG.options);
@@ -302,6 +403,17 @@ describe('Carga de archivos', () => {
             const [document] = res.body.payload.documents;
             expect(info.mock.calls.map((call) => call.arguments[0])).to.include(
                 `Documento cargado: ${document.fileName} (user_document) para el usuario ${user._id}`
+            );
+        });
+
+        it('cargar el comprobante de una entrega registra info con la entrega y el archivo', async () => {
+            const info = mock.method(logger, 'info', () => { });
+            const { delivery } = await createDelivery();
+
+            const res = await api.post(`/api/deliveries/${delivery._id}/proof`).attach('proof', PNG.content, PNG.options);
+
+            expect(info.mock.calls.map((call) => call.arguments[0])).to.include(
+                `Comprobante asociado a la entrega ${delivery._id}: ${res.body.payload.proof.fileName}`
             );
         });
 

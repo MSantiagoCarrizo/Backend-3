@@ -26,6 +26,7 @@ const DOCUMENTED_RESPONSES = {
     'GET /api/deliveries/{did}': ['200', '400', '404', '500'],
     'DELETE /api/deliveries/{did}': ['200', '400', '404', '500'],
     'PUT /api/deliveries/{did}/status': ['200', '400', '404', '413', '500'],
+    'POST /api/deliveries/{did}/proof': ['200', '400', '404', '413', '500'],
     'GET /api/mocks/mockingusers': ['200', '400'],
     'GET /api/mocks/mockingorders': ['200', '400'],
     'POST /api/mocks/generateData': ['201', '400', '413', '500'],

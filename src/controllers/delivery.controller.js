@@ -44,3 +44,13 @@ export const deleteDelivery = async (req, res, next) => {
     next(error);
   }
 };
+
+export const uploadDeliveryProof = async (req, res, next) => {
+  try {
+    const delivery = await deliveryService.addProof(req.params.did, req.file);
+
+    res.json({ status: 'success', payload: delivery });
+  } catch (error) {
+    next(error);
+  }
+};

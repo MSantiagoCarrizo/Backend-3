@@ -404,6 +404,20 @@ components:
           type: string
           nullable: true
           example: Tocar el timbre dos veces
+        proof:
+          type: object
+          nullable: true
+          description: Comprobante de la entrega. Es null hasta que se carga.
+          allOf:
+            - $ref: '#/components/schemas/Document'
+          example:
+            originalName: firma.png
+            fileName: 1763478092345-482910357.png
+            path: uploads/proofs/1763478092345-482910357.png
+            mimeType: image/png
+            size: 45210
+            type: delivery_proof
+            uploadedAt: "2026-11-18T15:30:00.000Z"
         createdAt:
           type: string
           format: date-time

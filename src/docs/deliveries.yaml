@@ -292,3 +292,93 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         "500":
           $ref: '#/components/responses/InternalServerError'
+
+  /api/deliveries/{did}/proof:
+    post:
+      summary: Cargar el comprobante de una entrega
+      description: >
+        Sube el comprobante de la entrega (por ejemplo, la foto o la firma de quien recibió) como
+        multipart/form-data y lo asocia a la entrega. El archivo queda en el servidor (uploads/proofs)
+        y en la entrega solo se guarda la metadata. El archivo
+        va en el campo proof y puede ser PDF, JPG, PNG o WEBP de hasta 5 MB. Si la entrega ya tenía
+        un comprobante, lo reemplaza y el archivo anterior se elimina. No cambia el estado de la entrega.
+      tags:
+        - Deliveries
+      parameters:
+        - name: did
+          in: path
+          required: true
+          description: ID de la entrega
+          schema:
+            type: string
+            example: 665f4d0a8f9a1b001234abc2
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - proof
+              properties:
+                proof:
+                  type: string
+                  format: binary
+                  description: Comprobante a subir. PDF, JPG, PNG o WEBP, de hasta 5 MB.
+      responses:
+        "200":
+          description: Comprobante cargado correctamente. Devuelve la entrega actualizada.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessResponse'
+                  - type: object
+                    properties:
+                      payload:
+                        $ref: '#/components/schemas/Delivery'
+        "400":
+          description: Archivo, campo o ID inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                archivoRequerido:
+                  summary: No se envió ningún archivo
+                  value:
+                    status: error
+                    message: Archivo requerido
+                    code: FILE_REQUIRED
+                tipoArchivoInvalido:
+                  summary: El archivo no es PDF, JPG, PNG ni WEBP
+                  value:
+                    status: error
+                    message: Tipo de archivo no permitido
+                    code: INVALID_FILE_TYPE
+                campoInvalido:
+                  summary: El archivo no se envió en el campo proof
+                  value:
+                    status: error
+                    message: Campo de archivo inválido
+                    code: INVALID_FILE_FIELD
+                idInvalido:
+                  summary: El ID de la URL no tiene un formato válido
+                  value:
+                    status: error
+                    message: ID inválido
+                    code: INVALID_ID
+        "404":
+          description: Entrega no encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: error
+                message: Entrega no encontrada
+                code: DELIVERY_NOT_FOUND
+        "413":
+          $ref: '#/components/responses/FileTooLarge'
+        "500":
+          $ref: '#/components/responses/UploadServerError'

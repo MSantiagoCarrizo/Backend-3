@@ -1,10 +1,11 @@
 import { deliveryRepository } from '../repositories/delivery.repository.js';
 import { orderRepository } from '../repositories/order.repository.js';
 import { userRepository } from '../repositories/user.repository.js';
-import { DELIVERY_STATUS, DELIVERY_PRIORITY, USER_ROLES } from '../constants/index.js';
+import { DELIVERY_STATUS, DELIVERY_PRIORITY, USER_ROLES, DOCUMENT_TYPES } from '../constants/index.js';
 import { createError } from '../utils/apiResponse.js';
 import { parsePagination, buildPage } from '../utils/pagination.js';
 import { ERROR_CODES } from '../utils/errorDictionary.js';
+import { buildFileData, removeFile } from '../utils/files.js';
 import logger from '../config/logger.js';
 
 export const deliveryService = {
@@ -70,11 +71,43 @@ export const deliveryService = {
     return delivery;
   },
 
+  addProof: async (id, file) => {
+    if (!file) {
+      throw createError(ERROR_CODES.FILE_REQUIRED);
+    }
+
+    try {
+      const delivery = await deliveryRepository.findById(id);
+
+      if (!delivery) {
+        throw createError(ERROR_CODES.DELIVERY_NOT_FOUND);
+      }
+
+      const proof = buildFileData(file, DOCUMENT_TYPES.DELIVERY_PROOF);
+      const updatedDelivery = await deliveryRepository.updateProof(id, proof);
+      logger.info(`Comprobante asociado a la entrega ${id}: ${proof.fileName}`);
+
+      if (delivery.proof) {
+        await removeFile(delivery.proof.path);
+      }
+
+      return updatedDelivery;
+    } catch (error) {
+      await removeFile(file.path);
+      throw error;
+    }
+  },
+
   deleteDelivery: async (id) => {
     const delivery = await deliveryRepository.delete(id);
     if (!delivery) {
       throw createError(ERROR_CODES.DELIVERY_NOT_FOUND);
     }
+
+    if (delivery.proof) {
+      await removeFile(delivery.proof.path);
+    }
+
     return delivery;
   },
 };
