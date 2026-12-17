@@ -175,22 +175,27 @@ Request → Router → Controller → Service → Repository → Model → Mongo
 │   │   └── files.js              Metadata de los archivos cargados y borrado de archivos
 │   ├── app.js                    Crea la aplicación de Express (createApp) y monta las rutas
 │   └── server.js                 Punto de entrada: conecta la base y levanta el servidor
-└── tests/
-    ├── setup.js                  Entorno de testing: carga .env.test, conecta a la base de testing y la limpia
-    ├── helpers.js                Cliente HTTP (supertest), datos de prueba y verificaciones compartidas
-    ├── users.test.js             Usuarios
-    ├── orders.test.js            Pedidos y sus estados
-    ├── deliveries.test.js        Entregas y sus estados
-    ├── stores.test.js            Alta, consulta, modificación y baja de comercios
-    ├── mocks.test.js             Mocks y generateData
-    ├── swagger.test.js           Ruta de Swagger y coherencia con la documentación
-    ├── logging.test.js           Logs de errores, eventos, peticiones, /loggerTest y destinos por entorno
-    ├── errors.test.js            Ruta inexistente, error 11000, body demasiado grande y error inesperado
-    ├── uploads.test.js           Carga de archivos: documentos de usuario y comprobantes de pedido
-    ├── pagination.test.js        Paginación de los cuatro listados
-    ├── configuracion.test.js     Validación de las variables de entorno
-    ├── produccion.test.js        Entornos de producción y desarrollo, y CORS
-    └── entorno.test.js           Conexión a la base de testing, /health y limpieza
+├── tests/
+│   ├── setup.js                  Entorno de testing: carga .env.test, conecta a la base de testing y la limpia
+│   ├── helpers.js                Cliente HTTP (supertest), datos de prueba y verificaciones compartidas
+│   ├── users.test.js             Usuarios
+│   ├── orders.test.js            Pedidos y sus estados
+│   ├── deliveries.test.js        Entregas y sus estados
+│   ├── stores.test.js            Alta, consulta, modificación y baja de comercios
+│   ├── mocks.test.js             Mocks y generateData
+│   ├── swagger.test.js           Ruta de Swagger y coherencia con la documentación
+│   ├── logging.test.js           Logs de errores, eventos, peticiones, /loggerTest y destinos por entorno
+│   ├── errors.test.js            Ruta inexistente, error 11000, body demasiado grande y error inesperado
+│   ├── uploads.test.js           Carga de archivos: documentos de usuario y comprobantes de pedido
+│   ├── pagination.test.js        Paginación de los cuatro listados
+│   ├── configuracion.test.js     Validación de las variables de entorno
+│   ├── produccion.test.js        Entornos de producción y desarrollo, y CORS
+│   └── entorno.test.js           Conexión a la base de testing, /health y limpieza
+└── uploads/
+    ├── documents/                Documentos de usuario. En Git solo está el .gitkeep
+    │   └── .gitkeep
+    └── proofs/                   Comprobantes de pedido. En Git solo está el .gitkeep
+        └── .gitkeep
 ```
 
 ### Responsabilidad de cada capa
@@ -533,7 +538,15 @@ uploads/
 └── proofs/      Comprobantes de pedido
 ```
 
-Multer crea las carpetas al arrancar la aplicación, así que no hace falta crearlas a mano. `uploads` está en el `.gitignore`: los archivos cargados no se suben al repositorio.
+El repositorio incluye las dos carpetas vacías, cada una con un archivo `.gitkeep` (Git no guarda carpetas vacías), así la estructura se ve al clonar el proyecto. Todo lo demás que haya adentro está ignorado: los archivos cargados nunca se suben al repositorio. El `.gitignore` lo resuelve con tres líneas:
+
+```txt
+uploads/**
+!uploads/**/
+!uploads/**/.gitkeep
+```
+
+La primera ignora todo lo que hay dentro de `uploads/`, la segunda vuelve a permitir las carpetas (Git no puede incluir un archivo si su carpeta está ignorada) y la tercera permite solo los `.gitkeep`. Si alguna carpeta faltara, Multer la crea al arrancar la aplicación.
 
 ### Cómo está armado
 
@@ -1219,7 +1232,7 @@ El volumen `shipnow-uploads` conserva los archivos entre un contenedor y el sigu
 | Qué | Dónde se ignora |
 | --- | --- |
 | `.env`, `.env.production`, `.env.test` | `.gitignore` y `.dockerignore` |
-| `logs`, `uploads`, `node_modules`, `coverage` | `.gitignore` y `.dockerignore` |
+| `logs`, `node_modules`, `coverage` y el contenido de `uploads` (salvo los `.gitkeep`) | `.gitignore` y `.dockerignore` |
 | `tests`, `.git`, `README.md`, `Dockerfile`, `docker-compose.yml` | `.dockerignore`: están en el repositorio, pero no en la imagen |
 
 #### Tests

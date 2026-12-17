@@ -2,7 +2,9 @@ node_modules
 .env
 logs
 *.log
-uploads
+uploads/**
+!uploads/**/
+!uploads/**/.gitkeep
 coverage
 npm-debug.log
 .env.test
