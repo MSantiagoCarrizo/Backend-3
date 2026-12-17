@@ -151,12 +151,9 @@ const runLoggerIn = (nodeEnv) => {
     });
     const logsDir = join(dir, 'logs');
     const files = existsSync(logsDir) ? readdirSync(logsDir).filter((name) => name.endsWith('.log')) : [];
-    const read = (prefix) => {
-      const file = files.find((name) => name.startsWith(prefix));
-      return file ? readFileSync(join(logsDir, file), 'utf8') : '';
-    };
+    const read = (fileName) => (files.includes(fileName) ? readFileSync(join(logsDir, fileName), 'utf8') : '');
 
-    return { stdout, stderr, files, combined: read('combined-'), error: read('error-') };
+    return { stdout, stderr, files, combined: read('combined.log'), error: read('error.log') };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -166,19 +163,21 @@ const levelsIn = (text) => LEVELS.filter((level) => text.includes(`mensaje ${lev
 
 describe('Destinos de los logs según el entorno', () => {
   it('en desarrollo escribe en la consola, en combined y los errores en error', () => {
-    const { stdout, stderr, combined, error } = runLoggerIn('development');
+    const { stdout, stderr, files, combined, error } = runLoggerIn('development');
 
+    expect(files).to.have.members(['combined.log', 'error.log']);
     expect(levelsIn(stdout)).to.deep.equal(LEVELS);
     expect(stderr).to.equal('');
     expect(levelsIn(combined)).to.deep.equal(LEVELS);
     expect(levelsIn(error)).to.deep.equal(['fatal', 'error']);
   });
 
-  it('en producción la consola solo muestra los fatal y los archivos reciben desde info', () => {
-    const { stdout, stderr, combined, error } = runLoggerIn('production');
+  it('en producción no escribe en la consola y los archivos reciben desde info', () => {
+    const { stdout, stderr, files, combined, error } = runLoggerIn('production');
 
+    expect(files).to.have.members(['combined.log', 'error.log']);
     expect(stdout).to.equal('');
-    expect(levelsIn(stderr)).to.deep.equal(['fatal']);
+    expect(stderr).to.equal('');
     expect(levelsIn(combined)).to.deep.equal(['fatal', 'error', 'warning', 'info']);
     expect(levelsIn(error)).to.deep.equal(['fatal', 'error']);
   });

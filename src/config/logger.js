@@ -1,5 +1,4 @@
 import winston from 'winston';
-import DailyRotateFile from 'winston-daily-rotate-file';
 import { config } from './index.js';
 import { LOG_LEVELS, NODE_ENVIRONMENTS } from '../constants/index.js';
 
@@ -14,9 +13,11 @@ const colors = {
 
 winston.addColors(colors);
 
+const MAX_LOG_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_LOG_FILES = 5;
+
 const isTest = config.nodeEnv === NODE_ENVIRONMENTS.TEST;
 const isDevelopment = config.nodeEnv === NODE_ENVIRONMENTS.DEVELOPMENT;
-const isProduction = config.nodeEnv === NODE_ENVIRONMENTS.PRODUCTION;
 
 const timestamp = winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' });
 
@@ -38,28 +39,20 @@ if (isDevelopment) {
     );
 }
 
-if (isProduction) {
-    transports.push(
-        new winston.transports.Console({
-            level: 'fatal',
-            stderrLevels: ['fatal'],
-            format: winston.format.combine(timestamp, line),
-        })
-    );
-}
-
 if (!isTest) {
     transports.push(
-        new DailyRotateFile({
-            filename: 'logs/error-%DATE%.log',
-            datePattern: 'YYYY-MM-DD',
+        new winston.transports.File({
+            filename: 'logs/error.log',
             level: 'error',
-            maxFiles: '14d',
+            maxsize: MAX_LOG_FILE_SIZE,
+            maxFiles: MAX_LOG_FILES,
+            tailable: true,
         }),
-        new DailyRotateFile({
-            filename: 'logs/combined-%DATE%.log',
-            datePattern: 'YYYY-MM-DD',
-            maxFiles: '14d',
+        new winston.transports.File({
+            filename: 'logs/combined.log',
+            maxsize: MAX_LOG_FILE_SIZE,
+            maxFiles: MAX_LOG_FILES,
+            tailable: true,
         })
     );
 }

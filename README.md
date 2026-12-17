@@ -11,7 +11,7 @@ El proyecto está organizado en una arquitectura por capas (Controller → Servi
 * MongoDB con Mongoose 8
 * dotenv, para las variables de entorno
 * cors, para habilitar peticiones desde otros orígenes (por ejemplo, un frontend en otro dominio o puerto)
-* Winston y winston-daily-rotate-file, para el logging y la rotación de los archivos de log
+* Winston, para el logging en consola y en archivos (con rotación por tamaño)
 * swagger-jsdoc y swagger-ui-express, para documentar la API con OpenAPI y mostrarla con Swagger UI
 * Multer, para recibir archivos (`multipart/form-data`) y guardarlos en disco
 * nodemon, en desarrollo
@@ -71,7 +71,7 @@ Para ejecutar la API en producción o dentro de un contenedor Docker, ver [Produ
 | --- | --- | --- |
 | `PORT` | Sí | Puerto en el que corre el servidor. Un entero entre 1 y 65535 |
 | `MONGODB_URI` | Sí | URI de conexión a MongoDB, incluyendo el nombre de la base de datos |
-| `NODE_ENV` | Sí | Entorno de ejecución: `development`, `test` o `production`. Define qué endpoints internos están disponibles (ver [Producción y Docker](#producción-y-docker)), qué logs se muestran en la consola (todos en `development` y solo los `fatal` en `production`) y, si no se define `LOG_LEVEL`, cuánto detalle se registra |
+| `NODE_ENV` | Sí | Entorno de ejecución: `development`, `test` o `production`. Define qué endpoints internos están disponibles (ver [Producción y Docker](#producción-y-docker)), si los logs se muestran en la consola (solo en `development`) y, si no se define `LOG_LEVEL`, cuánto detalle se registra |
 | `LOG_LEVEL` | No | Nivel mínimo que se registra en el archivo `combined` y, en desarrollo, en la consola: `fatal`, `error`, `warning`, `info`, `http` o `debug` (ver [Logging](#logging)). Si no se define, es `debug`, y `info` en producción |
 | `CLIENT_URL` | No | Origen del frontend al que se le permiten las peticiones desde otro origen (CORS), por ejemplo `http://localhost:5173`. Si no se define, se permite cualquier origen |
 
@@ -799,15 +799,15 @@ Si el servidor no puede iniciar, `server.js` registra el `fatal` y termina con `
 
 ### Dónde se guardan los logs
 
-* **Consola:** en desarrollo (`NODE_ENV=development`), desde el nivel configurado. En producción muestra **solo** los `fatal` (por la salida de errores, `stderr`), para que una falla que impide arrancar la API se vea en la terminal o en `docker logs`.
-* **`logs/combined-AAAA-MM-DD.log`:** toda la actividad, desde el nivel configurado.
-* **`logs/error-AAAA-MM-DD.log`:** **solo** `error` y `fatal`.
+* **Consola:** solo en desarrollo (`NODE_ENV=development`), desde el nivel configurado.
+* **`logs/combined.log`:** toda la actividad, desde el nivel configurado.
+* **`logs/error.log`:** **solo** `error` y `fatal`.
 
 La carpeta `logs/` se crea sola al arrancar. En `test` no se escribe ningún archivo.
 
 ### Rotación de archivos
 
-Se usa `winston-daily-rotate-file`: se crea un archivo de cada tipo por día (por ejemplo `combined-2026-11-04.log` y `error-2026-11-04.log`) y se conservan los últimos 14 días; los más viejos se eliminan solos. Dentro de `logs/` también aparece un archivo `.xxxx-audit.json` por cada tipo, que la librería usa para controlar la rotación.
+Los dos archivos usan el transporte `File` de Winston con rotación por tamaño: cuando uno llega a 5 MB, se renombra (`combined1.log`, `combined2.log`, etc.) y se empieza uno nuevo. Se conservan hasta 5 archivos de cada tipo y los más viejos se eliminan solos. El archivo sin número (`combined.log` o `error.log`) siempre tiene las líneas más recientes.
 
 ### Qué ignora Git
 
@@ -822,12 +822,12 @@ logs
 
 ### Comportamiento según el entorno
 
-El nivel mínimo sale de `LOG_LEVEL` y, si no está definida, de `NODE_ENV`: `debug` en desarrollo e `info` en producción. Las dos se leen a través de `config`. La consola muestra todo solo en desarrollo; en producción muestra únicamente los `fatal`, y el resto va solo a los archivos.
+El nivel mínimo sale de `LOG_LEVEL` y, si no está definida, de `NODE_ENV`: `debug` en desarrollo e `info` en producción. Las dos se leen a través de `config`. La consola se usa solo en desarrollo; en producción los logs van únicamente a los archivos.
 
-| `NODE_ENV` | Consola | `combined-<fecha>.log` | `error-<fecha>.log` |
+| `NODE_ENV` | Consola | `combined.log` | `error.log` |
 | --- | --- | --- | --- |
 | `development` | Desde el nivel configurado (sin `LOG_LEVEL`, los seis niveles) | Desde el nivel configurado | `error` y `fatal` |
-| `production` | Solo `fatal`, por `stderr` | Desde el nivel configurado (sin `LOG_LEVEL`, desde `info`: sin `debug` ni `http`) | `error` y `fatal` |
+| `production` | Sin salida | Desde el nivel configurado (sin `LOG_LEVEL`, desde `info`: sin `debug` ni `http`) | `error` y `fatal` |
 | `test` (lo define `tests/setup.js`) | Sin salida | No se escribe | No se escribe |
 
 ### Cómo probar el logger
@@ -843,7 +843,7 @@ El nivel mínimo sale de `LOG_LEVEL` y, si no está definida, de `NODE_ENV`: `de
 
 1. Iniciar el servidor con `NODE_ENV=development` y hacer `GET http://localhost:8080/loggerTest`.
 2. En la consola aparecen las seis líneas de prueba, de `debug` a `fatal`, más la línea `http` de la propia petición.
-3. Se crean `logs/combined-<fecha>.log`, con las mismas líneas que la consola, y `logs/error-<fecha>.log`, con **solo** dos líneas: la de `error` y la de `fatal`.
+3. Se crean `logs/combined.log`, con las mismas líneas que la consola, y `logs/error.log`, con **solo** dos líneas: la de `error` y la de `fatal`.
 4. Detener el servidor y volver a iniciarlo con `LOG_LEVEL=info` (en Git Bash: `LOG_LEVEL=info npm run dev`; o agregar `LOG_LEVEL=info` al `.env`). Con la misma petición, la consola y `combined` reciben solo `info`, `warning`, `error` y `fatal`, y el archivo de errores recibe las mismas dos líneas. Con `NODE_ENV=production` esta prueba no se puede hacer: `/loggerTest` no existe en ese entorno y responde `ROUTE_NOT_FOUND`.
 
 Para ver un `fatal` real, poner una `MONGODB_URI` inválida en el `.env` e iniciar el servidor: registra el error, no arranca y termina con código de error.
@@ -1019,7 +1019,7 @@ El `.env.test` tiene credenciales, así que está en el `.gitignore` y no se sub
 * **Respuestas exitosas:** el status HTTP, `status: "success"` y la estructura del `payload`: las propiedades exactas de cada entidad, el formato de los IDs (24 caracteres hexadecimales) y de las fechas (ISO), los valores calculados (como el `total` de un pedido) y que nunca se devuelva el `password`. En los `GET` por ID se verifica además lo que trae `populate` (cliente, comercio, pedido o repartidor completos).
 * **Errores esperados:** el status HTTP y que el body sea exactamente `{ status, message, code }`, con el mensaje del diccionario de errores. Cubre datos incompletos, IDs inválidos, JSON mal formado, recursos inexistentes, estados inválidos, paginación inválida, bodies demasiado grandes, cantidades inválidas de los mocks y rutas inexistentes.
 * **Archivos:** que el archivo quede en `uploads/` con el nombre generado y la metadata correcta, que los errores no dejen archivos sueltos, que reemplazar un comprobante borre el anterior y que eliminar un usuario o un pedido borre sus archivos.
-* **Configuración y entornos:** que la aplicación no arranque con variables faltantes o inválidas, que en producción los endpoints internos no existan, que la consola muestre todos los logs en desarrollo y solo los `fatal` en producción, y que el CORS respete `CLIENT_URL`.
+* **Configuración y entornos:** que la aplicación no arranque con variables faltantes o inválidas, que en producción los endpoints internos no existan, que los logs salgan por consola solo en desarrollo y que el CORS respete `CLIENT_URL`.
 * **Coherencia con Swagger:** cada respuesta documentada en `src/docs/*.yaml` tiene su test (por ejemplo, un `404` documentado tiene un test que lo provoca y verifica su `code`). Además, `tests/swagger.test.js` compara la lista de endpoints y status documentados con una tabla de lo que cubre la suite: si se documenta algo nuevo y no se agrega su test, falla.
 
 ## Producción y Docker
@@ -1038,7 +1038,7 @@ La API se puede ejecutar en producción de dos maneras: directamente con Node.js
 
 * **Mínimo para producción:** `PORT`, `MONGODB_URI` y `NODE_ENV=production`. `LOG_LEVEL` y `CLIENT_URL` son opcionales (ver [Variables de entorno](#variables-de-entorno)). Aparte de la base de datos, `CLIENT_URL` es la única URL externa que usa la API, y sirve para que solo el frontend indicado pueda hacer peticiones desde el navegador. La API no tiene autenticación, así que no hay variable de JWT.
 * **Validación al iniciar:** si falta una variable obligatoria o tiene un valor inválido, la aplicación no arranca y explica qué falló, sin mostrar el valor de `MONGODB_URI`.
-* **Logs:** en producción la consola muestra solo los `fatal`, por ejemplo si la API no puede conectarse a la base al arrancar. La actividad va a `logs/combined-<fecha>.log` desde `info` (sin `debug` ni `http`), salvo que se defina `LOG_LEVEL`, y los errores graves van además a `logs/error-<fecha>.log` (ver [Logging](#logging)).
+* **Logs:** en producción no hay salida por consola. La actividad va a `logs/combined.log` desde `info` (sin `debug` ni `http`), salvo que se defina `LOG_LEVEL`, y los errores graves van además a `logs/error.log`. Si la API no puede arrancar (por ejemplo, porque no se conecta a la base), el motivo queda registrado como `fatal` en `logs/error.log` (ver [Logging](#logging)).
 * **Límites:** el body JSON de una petición acepta hasta 100 KB (`MAX_JSON_SIZE`; si se supera responde `413` con `PAYLOAD_TOO_LARGE`), cada archivo hasta 5 MB y cada página de un listado hasta 100 elementos. Así ninguna petición ni respuesta queda sin un tamaño máximo.
 * **Secretos:** las credenciales viven solo en los archivos reales (`.env`, `.env.production`, `.env.test`), que están en el `.gitignore` y en el `.dockerignore`.
 
@@ -1144,7 +1144,7 @@ Comandos útiles:
 
 ```bash
 docker compose up --build -d   # en segundo plano
-docker compose exec api sh -c "tail -f logs/combined-*.log"   # ver los logs de la API
+docker compose exec api tail -f logs/combined.log   # ver los logs de la API
 docker compose down            # detiene y borra los contenedores, y conserva los datos
 docker compose down -v         # además borra los volúmenes: la base, los uploads y los logs
 ```
@@ -1199,7 +1199,7 @@ docker run --rm --name shipnow-api --env-file .env.production -p 8080:8080 shipn
 | `-p 8080:8080` | Publica el puerto: `puerto de la máquina:puerto del contenedor` |
 | `shipnow-api` | El nombre de la imagen construida antes |
 
-En producción la consola muestra solo los `fatal`, así que si la API arranca bien la terminal muestra solo las líneas de `npm start`, y si no puede arrancar muestra el motivo. Para comprobar que arrancó se abre `http://localhost:8080/health` (ver [Probar que funciona](#probar-que-funciona)). Para dejarlo en segundo plano se agrega `-d`, y se detiene con `docker stop shipnow-api`.
+En producción la API no escribe en la consola, así que la terminal muestra solo las líneas de `npm start`. Para comprobar que arrancó se abre `http://localhost:8080/health` (ver [Probar que funciona](#probar-que-funciona)). Para dejarlo en segundo plano se agrega `-d`, y se detiene con `docker stop shipnow-api`.
 
 **Puerto:** la API escucha en el puerto de `PORT` dentro del contenedor (8080) y `-p` lo publica en la máquina. Para usar otro puerto de la máquina se cambia solo el primer número, por ejemplo `-p 3000:8080`, y se entra por `http://localhost:3000`. Si se cambia `PORT` en el archivo, el segundo número de `-p` tiene que ser el mismo. En Swagger, el botón *Try it out* usa `http://localhost:` más el `PORT` del contenedor, así que para probar desde ahí conviene publicar el 8080.
 
@@ -1218,7 +1218,8 @@ Desde la terminal: `curl http://localhost:8080/health`.
 
 #### Logs y archivos cargados
 
-* **Logs:** en producción la consola muestra solo los `fatal`, así que `docker logs` muestra el arranque de `npm start` y, si la API no pudo arrancar, el motivo. Los logs están en `/app/logs`, dentro del contenedor (`combined-<fecha>.log` y `error-<fecha>.log`). Se leen con `docker exec shipnow-api sh -c "tail -n 50 logs/combined-*.log"`. Con Compose el comando es `docker compose exec api sh -c "tail -f logs/combined-*.log"`, y además quedan guardados en el volumen `logs`.
+* **Logs:** en producción la API no escribe en la consola, así que `docker logs` solo muestra el arranque de `npm start`. Los logs están en `/app/logs/combined.log` y `/app/logs/error.log`, dentro del contenedor, y se leen con `docker exec shipnow-api tail -n 50 logs/combined.log`. Con Compose el comando es `docker compose exec api tail -f logs/combined.log`, y además quedan guardados en el volumen `logs`.
+* **Si el contenedor se detiene apenas arranca:** el motivo (por ejemplo, que no pudo conectarse a la base) queda como `fatal` en `logs/error.log`. Con Compose se lee con `docker compose run --rm --no-deps api cat logs/error.log`. Con `docker run` hace falta haberlo ejecutado con el volumen de logs (`-v shipnow-logs:/app/logs`, como en el comando de abajo), y se lee con `docker run --rm -v shipnow-logs:/app/logs shipnow-api cat logs/error.log`.
 * **Archivos cargados:** se guardan en `/app/uploads`, dentro del contenedor. Con Docker Compose ya están en un volumen. Con `docker run` **se pierden cuando el contenedor se borra**. La base guarda solo la metadata, así que quedaría apuntando a archivos que ya no existen. Con `docker run` se conservan montando un volumen:
 
 ```bash
