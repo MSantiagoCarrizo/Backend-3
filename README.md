@@ -1278,6 +1278,19 @@ El volumen `shipnow-uploads` conserva los archivos entre un contenedor y el sigu
 
 La imagen no incluye los tests ni las dependencias de desarrollo, así que la suite se corre en la máquina de desarrollo con `npm test`, contra la base de testing (ver [Testing](#testing)).
 
+## Limitaciones conocidas y mejoras posibles
+
+La API cumple lo que se describe en este README, pero tiene límites que conviene tener en cuenta antes de usarla con clientes reales:
+
+| Tema | Situación actual | Mejora posible |
+| --- | --- | --- |
+| Autenticación y autorización | No hay login ni permisos: cualquier cliente puede usar todos los endpoints. Los roles (`admin`, `customer`, `store`, `driver`) existen en el modelo, pero no restringen el acceso | Agregar autenticación con JWT y controlar los permisos según el rol |
+| CORS | Si no se define `CLIENT_URL`, se aceptan peticiones de cualquier origen | En producción, definir siempre `CLIENT_URL` |
+| Validación de archivos | Se valida el tipo que declara el cliente (`mimetype`), no el contenido real del archivo | Verificar la firma del archivo (sus primeros bytes) antes de guardarlo |
+| Almacenamiento de archivos | Los archivos se guardan en el disco del servidor o del volumen de Docker. Con varias instancias de la API no se compartirían | Usar un almacenamiento externo, como un servicio de objetos en la nube |
+| MongoDB de Docker Compose | No tiene usuario ni contraseña: está pensada para levantar y evaluar el proyecto, y su puerto no se publica fuera de la red de Compose | Para un despliegue real, usar una base con credenciales, como Atlas |
+| Dependencias | `npm audit` todavía informa vulnerabilidades en el driver de MongoDB (a través de mongoose 8) y en `swagger-jsdoc`. Solo se resuelven con cambios de versión mayor | Actualizar a mongoose 9 y revisar la versión de `swagger-jsdoc`, corriendo la suite completa |
+
 ## Autor
 
 Marcos Santiago Carrizo
